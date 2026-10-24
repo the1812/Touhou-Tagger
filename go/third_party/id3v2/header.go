@@ -31,12 +31,12 @@ func parseHeader(rd io.Reader) (tagHeader, error) {
 	var header tagHeader
 
 	data := make([]byte, tagHeaderSize)
-	n, err := rd.Read(data)
+	_, err := io.ReadFull(rd, data)
+	if err == io.ErrUnexpectedEOF {
+		return header, ErrSmallHeaderSize
+	}
 	if err != nil {
 		return header, err
-	}
-	if n < tagHeaderSize {
-		return header, ErrSmallHeaderSize
 	}
 
 	if !isID3Tag(data[0:3]) {

@@ -5,6 +5,7 @@
 package id3v2
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -13,7 +14,7 @@ import (
 const frameHeaderSize = 10
 
 var ErrUnsupportedVersion = errors.New("unsupported version of ID3 tag")
-var errBlankFrame = errors.New("id or size of frame are blank")
+var errBlankFrame = errors.New("frame header contains only padding")
 
 // ErrBodyOverflow is returned when a frame has greater size than the remaining tag size
 var ErrBodyOverflow = errors.New("frame went over tag area")
@@ -59,7 +60,7 @@ func (tag *Tag) init(rd io.Reader, originalSize int64, version byte) {
 }
 
 func (tag *Tag) parseFrames(opts Options) error {
-	framesSize := tag.originalSize - tagHeaderSize
+	framesRd := &io.LimitedReader{R: tag.reader, N: tag.originalSize - tagHeaderSize}
 
 	parseableIDs := tag.makeIDsFromDescriptions(opts.ParseFrames)
 	isParseFramesProvided := len(opts.ParseFrames) > 0
@@ -72,27 +73,44 @@ func (tag *Tag) parseFrames(opts Options) error {
 	buf := getByteSlice(32 * 1024)
 	defer putByteSlice(buf)
 
-	for framesSize > 0 {
-		header, err := parseFrameHeader(buf, tag.reader, synchSafe)
-		if err == io.EOF || err == errBlankFrame || err == ErrInvalidSizeFormat {
+	for framesRd.N > 0 {
+		header, err := parseFrameHeader(buf, framesRd, synchSafe)
+		if err == errBlankFrame {
+			for framesRd.N > 0 {
+				padding := buf
+				if framesRd.N < int64(len(padding)) {
+					padding = padding[:framesRd.N]
+				}
+				if _, err := io.ReadFull(framesRd, padding); err != nil {
+					return err
+				}
+				if bytes.Count(padding, []byte{0}) != len(padding) {
+					return errors.New("non-zero data in tag padding")
+				}
+			}
 			break
+		}
+		if err == io.EOF {
+			return io.ErrUnexpectedEOF
 		}
 		if err != nil {
 			return err
 		}
 		id, bodySize := header.ID, header.BodySize
 
-		framesSize -= frameHeaderSize + bodySize
-		if framesSize < 0 {
+		if bodySize > framesRd.N {
 			return ErrBodyOverflow
 		}
 
-		bodyRd := getLimitedReader(tag.reader, bodySize)
+		bodyRd := getLimitedReader(framesRd, bodySize)
 		defer putLimitedReader(bodyRd)
 
 		if isParseFramesProvided && !parseableIDs[id] {
 			if err := skipReaderBuf(bodyRd, buf); err != nil {
 				return err
+			}
+			if bodyRd.N > 0 {
+				return io.ErrUnexpectedEOF
 			}
 			continue
 		}
@@ -101,6 +119,12 @@ func (tag *Tag) parseFrames(opts Options) error {
 		frame, err := parseFrameBody(id, br, tag.version)
 		if err != nil && err != io.EOF {
 			return err
+		}
+		if err := skipReaderBuf(br, buf); err != nil {
+			return err
+		}
+		if bodyRd.N > 0 {
+			return io.ErrUnexpectedEOF
 		}
 
 		tag.AddFrame(id, frame)
@@ -113,10 +137,6 @@ func (tag *Tag) parseFrames(opts Options) error {
 			if len(parseableIDs) == 0 {
 				break
 			}
-		}
-
-		if err == io.EOF {
-			break
 		}
 	}
 
@@ -141,18 +161,27 @@ func parseFrameHeader(buf []byte, rd io.Reader, synchSafe bool) (frameHeader, er
 	}
 
 	fhBuf := buf[:frameHeaderSize]
-	if _, err := rd.Read(fhBuf); err != nil {
+	n, err := io.ReadFull(rd, fhBuf)
+	if n > 0 && (err == nil || err == io.ErrUnexpectedEOF) && bytes.Count(fhBuf[:n], []byte{0}) == n {
+		return header, errBlankFrame
+	}
+	if err != nil {
 		return header, err
 	}
 
 	id := string(fhBuf[:4])
+	for _, b := range fhBuf[:4] {
+		if (b < 'A' || b > 'Z') && (b < '0' || b > '9') {
+			return header, fmt.Errorf("invalid frame ID %q", id)
+		}
+	}
 	bodySize, err := parseSize(fhBuf[4:8], synchSafe)
 	if err != nil {
 		return header, err
 	}
 
-	if id == "" || bodySize == 0 {
-		return header, errBlankFrame
+	if bodySize == 0 {
+		return header, fmt.Errorf("frame %q has an empty body", id)
 	}
 
 	header.ID = id
