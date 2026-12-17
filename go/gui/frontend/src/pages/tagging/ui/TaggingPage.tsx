@@ -1,9 +1,12 @@
+import { RefreshCw } from '@lucide/vue'
 import { storeToRefs } from 'pinia'
+import Button from 'primevue/button'
 import { defineComponent } from 'vue'
 
 import { useWorkspaceStore } from '../../../features/workspace'
+import { t } from '../../../shared/i18n'
 import { usePageCommands } from '../../../shared/lib'
-import { DirectoryPickerEmptyState } from '../../../shared/ui'
+import { DirectoryPickerEmptyState, PageActionBar } from '../../../shared/ui'
 import { TaggingPlanSkeleton } from './TaggingPlanSkeleton'
 import { TaggingPlanStep } from './TaggingPlanStep'
 import { TaggingSearchStep } from './TaggingSearchStep'
@@ -13,7 +16,7 @@ export const TaggingPage = defineComponent({
   name: 'TaggingPage',
   setup() {
     const workspace = useWorkspaceStore()
-    const { activity, summary } = storeToRefs(workspace)
+    const { activity, summary, plan, prepareError, isBusy } = storeToRefs(workspace)
 
     usePageCommands({
       openDirectory: directories => {
@@ -60,6 +63,25 @@ export const TaggingPage = defineComponent({
                 <>
                   <TaggingSearchStep />
                   <TaggingPlanStep />
+                  {summary.value.hasMetadataJson &&
+                    summary.value.audioCount > 0 &&
+                    !plan.value &&
+                    prepareError.value && (
+                      <PageActionBar
+                        v-slots={{
+                          action: () => (
+                            <Button
+                              class="min-w-28"
+                              label={t('tagging.rescan')}
+                              disabled={isBusy.value}
+                              onClick={() => void workspace.scan(workspace.directory)}
+                            >
+                              {{ icon: () => <RefreshCw /> }}
+                            </Button>
+                          ),
+                        }}
+                      />
+                    )}
                 </>
               )}
             </div>

@@ -40,7 +40,12 @@ export const TaggingSearchStep = defineComponent({
 
     return () => {
       const currentSummary = summary.value
-      if (!currentSummary || currentSummary.hasMetadataJson || plan.value) {
+      if (
+        !currentSummary ||
+        currentSummary.audioCount === 0 ||
+        currentSummary.hasMetadataJson ||
+        plan.value
+      ) {
         return null
       }
 

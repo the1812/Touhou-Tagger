@@ -6,7 +6,13 @@ import {
   useWriteOperationsStore,
   useSettingsStore,
 } from '../../../entities/session'
-import { getApi, type PlanPreview, type WorkspaceSummary } from '../../../shared/api'
+import {
+  errorInfo,
+  getApi,
+  type ErrorInfo,
+  type PlanPreview,
+  type WorkspaceSummary,
+} from '../../../shared/api'
 import { t } from '../../../shared/i18n'
 import { useWorkspacePlan } from './plan'
 import { useWorkspaceSearch, type WorkspaceActivity } from './search'
@@ -16,6 +22,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const directory = ref('')
   const summary = ref<WorkspaceSummary>()
   const plan = ref<PlanPreview>()
+  const prepareError = ref<ErrorInfo>()
   const stalePlan = ref(false)
   const activity = ref<WorkspaceActivity>()
   const notifications = useNotificationsStore()
@@ -29,6 +36,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   const discardPlan = async () => {
     const current = plan.value
     plan.value = undefined
+    prepareError.value = undefined
     stalePlan.value = false
     if (current) {
       try {
@@ -40,11 +48,13 @@ export const useWorkspaceStore = defineStore('workspace', () => {
   }
   async function prepareFor(candidateId: string, sourceOverride: string, opening: boolean) {
     activity.value = opening ? 'opening' : 'preparing'
+    prepareError.value = undefined
     try {
       const next = await (await getApi()).preparePlan(directory.value, candidateId, sourceOverride)
       plan.value = next
       stalePlan.value = false
     } catch (error) {
+      prepareError.value = errorInfo(error)
       notifications.error(t('notifications.preparePlanFailed'), error)
     }
   }
@@ -157,6 +167,7 @@ export const useWorkspaceStore = defineStore('workspace', () => {
     candidates,
     selectedCandidateId,
     plan,
+    prepareError,
     stalePlan,
     activity,
     isBusy,

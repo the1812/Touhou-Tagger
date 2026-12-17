@@ -12,7 +12,7 @@ import Button from 'primevue/button'
 import { defineComponent } from 'vue'
 
 import { useWorkspaceStore } from '../../../features/workspace'
-import { issueText } from '../../../shared/api'
+import { errorMessage, issueText } from '../../../shared/api'
 import { t } from '../../../shared/i18n'
 import { Message, StatusIcon, TruncatedText, WorkspaceTitle } from '../../../shared/ui'
 import { TaggingSummarySkeleton } from './TaggingSummarySkeleton'
@@ -21,7 +21,7 @@ export const TaggingSummary = defineComponent({
   name: 'TaggingSummary',
   setup() {
     const workspace = useWorkspaceStore()
-    const { summary, activity, stalePlan, isBusy } = storeToRefs(workspace)
+    const { summary, plan, prepareError, activity, stalePlan, isBusy } = storeToRefs(workspace)
 
     return () => {
       const currentSummary = summary.value
@@ -135,6 +135,10 @@ export const TaggingSummary = defineComponent({
                       {issueText(issue)}
                     </Message>
                   ))}
+
+                {currentSummary.hasMetadataJson && !plan.value && prepareError.value && (
+                  <Message severity="error">{errorMessage(prepareError.value)}</Message>
+                )}
 
                 {stalePlan.value && (
                   <Message severity="warn">{t('tagging.planUnavailable')}</Message>
