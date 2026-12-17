@@ -1,11 +1,13 @@
 package bridge
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"strings"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/application"
+	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 )
 
 func inspectPlanOutputs(conflicts []application.PlanOutputConflict) []StateIssue {
@@ -83,6 +85,27 @@ func planIssues(problems application.PlanIssues) []StateIssue {
 		}
 	}
 	return issues
+}
+
+func summaryPlanIssues(problems application.PlanIssues) []StateIssue {
+	all := planIssues(problems)
+	var mismatch *domain.TrackCountMismatchError
+	hasMismatch := errors.As(problems.BuildError, &mismatch)
+	seen := make(map[string]struct{}, len(all))
+	result := make([]StateIssue, 0, len(all))
+	for _, issue := range all {
+		if hasMismatch && issue.Code == application.TrackMismatch && issue.ItemID != "" {
+			continue
+		}
+		key := issue.Code + "\x00" + issue.Message
+		if _, exists := seen[key]; exists {
+			continue
+		}
+		seen[key] = struct{}{}
+		issue.ItemID = ""
+		result = append(result, issue)
+	}
+	return result
 }
 
 func (session *planSession) previewLocked() PlanPreview {

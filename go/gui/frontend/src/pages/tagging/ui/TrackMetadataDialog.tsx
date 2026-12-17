@@ -123,15 +123,24 @@ export const TrackMetadataDialog = defineComponent({
                     disabled={props.busy}
                   />
                 </FormField>
-                {props.item.issues.length > 0 && (
-                  <Message severity="warn">
-                    <div class="grid gap-1">
-                      {props.item.issues.map(issue => (
-                        <div key={issue.code}>{issueText(issue)}</div>
-                      ))}
-                    </div>
-                  </Message>
-                )}
+                {(() => {
+                  const otherIssues = props.item.issues.filter(
+                    issue => issue.code !== 'empty-title' && issue.code !== 'empty-artists',
+                  )
+                  if (otherIssues.length === 0) {
+                    return null
+                  }
+                  const hasError = otherIssues.some(issue => issue.severity === 'error')
+                  return (
+                    <Message severity={hasError ? 'error' : 'warn'}>
+                      <div class="grid gap-1">
+                        {otherIssues.map(issue => (
+                          <div key={`${issue.code}-${issue.message}`}>{issueText(issue)}</div>
+                        ))}
+                      </div>
+                    </Message>
+                  )
+                })()}
               </div>
             ),
           footer: () => (

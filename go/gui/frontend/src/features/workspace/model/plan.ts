@@ -20,13 +20,30 @@ export const useWorkspacePlan = (state: {
 }) => {
   const notifications = useNotificationsStore()
   const blockingIssues = computed(() => {
+    const hasTrackMismatch = Boolean(
+      state.plan.value?.issues.some(issue => issue.code === 'track-count-mismatch'),
+    )
+    const trackIssues = (state.plan.value?.items.flatMap(item => item.issues) ?? []).filter(
+      issue => !(hasTrackMismatch && issue.code === 'track-count-mismatch'),
+    )
     const issues = [
       ...(state.summary.value?.issues ?? []),
       ...(state.plan.value?.issues ?? []),
       ...(state.plan.value?.cover.issue ? [state.plan.value.cover.issue] : []),
-      ...(state.plan.value?.items.flatMap(item => item.issues) ?? []),
-    ]
-    return issues.filter(issue => issue.severity === 'error')
+      ...trackIssues,
+    ].filter(issue => issue.severity === 'error')
+    const seen = new Set<string>()
+    return issues.filter(issue => {
+      if (issue.code !== 'output-target-conflict') {
+        return true
+      }
+      const key = `${issue.code}\0${issue.message}`
+      if (seen.has(key)) {
+        return false
+      }
+      seen.add(key)
+      return true
+    })
   })
   const canExecute = computed(
     () => Boolean(state.plan.value?.canExecute) && !state.stalePlan.value && !state.isBusy.value,

@@ -21,19 +21,23 @@ export const PlanTable = defineComponent({
     const hasMultipleDiscs = computed(
       () => new Set(props.items.map(item => item.discNumber)).size > 1,
     )
+    const isRowEditable = (item: PlanItemPreview) =>
+      !props.disabled && !item.issues.some(issue => issue.code === 'track-count-mismatch')
     const onRowClick = (event: DataTableRowClickEvent) => {
-      if (!props.disabled) {
-        emit('edit', event.data as PlanItemPreview)
+      const item = event.data as PlanItemPreview
+      if (isRowEditable(item)) {
+        emit('edit', item)
       }
     }
     const rowClass = (item: PlanItemPreview) => {
       const hasError = item.issues.some(issue => issue.severity === 'error')
       const hasWarning = item.issues.length > 0 && !hasError
+      const editable = isRowEditable(item)
       return cx(
         'h-12',
-        props.disabled
-          ? 'cursor-default'
-          : 'cursor-pointer hover:bg-(--p-datatable-row-hover-background)',
+        editable
+          ? 'cursor-pointer hover:bg-(--p-datatable-row-hover-background)'
+          : 'cursor-default',
         hasError && 'bg-red-50 hover:bg-red-50 dark:bg-red-950/50 dark:hover:bg-red-950/50',
         hasWarning &&
           'bg-amber-50 hover:bg-amber-50 dark:bg-amber-950/50 dark:hover:bg-amber-950/50',

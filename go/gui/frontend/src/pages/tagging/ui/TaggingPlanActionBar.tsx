@@ -1,4 +1,4 @@
-import { Play } from '@lucide/vue'
+import { Play, RefreshCw } from '@lucide/vue'
 import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import { defineComponent } from 'vue'
@@ -61,7 +61,7 @@ export const TaggingPlanActionBar = defineComponent({
                   value: t('tagging.plan.blockingIssues', {
                     count: blockingIssues.value.length,
                   }),
-                  disabled: blockingIssues.value.length === 0,
+                  disabled: stale || blockingIssues.value.length === 0,
                 }}
               >
                 <Button
@@ -73,7 +73,7 @@ export const TaggingPlanActionBar = defineComponent({
                     void (stale ? workspace.scan(workspace.directory) : workspace.execute())
                   }
                 >
-                  {{ icon: () => <Play /> }}
+                  {{ icon: () => (stale ? <RefreshCw /> : <Play />) }}
                 </Button>
               </div>
             ),

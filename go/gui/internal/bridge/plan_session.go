@@ -78,7 +78,7 @@ func (session *planSession) canExecute() bool {
 func (session *planSession) stateIssues() []StateIssue {
 	session.mu.Lock()
 	defer session.mu.Unlock()
-	return planIssues(session.draft.Issues())
+	return summaryPlanIssues(session.draft.Issues())
 }
 
 func (session *planSession) replaces(other *planSession) bool {
