@@ -50,7 +50,6 @@ type coverCache struct {
 
 type poolSlot struct {
 	instance *extism.Plugin
-	err      error
 }
 
 func New(ctx context.Context, options Options) (*Engine, error) {
@@ -229,9 +228,13 @@ func (e *Engine) acquire(ctx context.Context) (poolSlot, error) {
 	case <-ctx.Done():
 		return poolSlot{}, fmt.Errorf("acquire image codec instance: %w", context.Cause(ctx))
 	case slot := <-e.pool:
-		if slot.err != nil {
-			e.pool <- slot
-			return poolSlot{}, slot.err
+		if slot.instance == nil {
+			instance, err := e.compiled.Instance(ctx, extism.PluginInstanceConfig{})
+			if err != nil {
+				e.pool <- poolSlot{}
+				return poolSlot{}, fmt.Errorf("instantiate imagecodec.wasm: %w", err)
+			}
+			slot.instance = instance
 		}
 		return slot, nil
 	}
@@ -247,7 +250,7 @@ func (e *Engine) release(ctx context.Context, instance *extism.Plugin, broken bo
 		replacement, err := e.compiled.Instance(cleanupCtx, extism.PluginInstanceConfig{})
 		if err != nil {
 			wrapped := fmt.Errorf("replace failed image codec instance: %w", err)
-			e.pool <- poolSlot{err: wrapped}
+			e.pool <- poolSlot{}
 			return errors.Join(closeErr, wrapped)
 		}
 		instance = replacement
