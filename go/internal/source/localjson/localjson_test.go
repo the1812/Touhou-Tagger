@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/the1812/Touhou-Tagger/go/internal/source"
 )
 
 func TestFetchJSONCAndExpand(t *testing.T) {
@@ -22,7 +24,7 @@ func TestFetchJSONCAndExpand(t *testing.T) {
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	metadata, err := (Source{}).GetMetadata(context.Background(), path, []byte("cover"))
+	metadata, err := (Source{}).GetMetadata(context.Background(), path, source.FetchOptions{Cover: []byte("cover")})
 	if err != nil {
 		t.Fatal(err)
 	}

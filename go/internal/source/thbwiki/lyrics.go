@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 
 	"github.com/PuerkitoBio/goquery"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
@@ -24,7 +25,40 @@ type lyricsService struct {
 }
 
 type LyricsCache struct {
+	mu        sync.Mutex
 	documents []cachedLyricsDocument
+}
+
+func (cache *LyricsCache) get(pageURL string) (*goquery.Document, bool) {
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	for _, cached := range cache.documents {
+		if cached.url == pageURL {
+			return cached.document, true
+		}
+	}
+	return nil, false
+}
+
+func (cache *LyricsCache) put(pageURL string, document *goquery.Document, capacity int) {
+	if capacity <= 0 {
+		capacity = domain.DefaultLyricConfig().MaxCacheSize
+	}
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	for index := range cache.documents {
+		if cache.documents[index].url == pageURL {
+			cache.documents[index].document = document
+			return
+		}
+	}
+	cache.documents = append(cache.documents, cachedLyricsDocument{url: pageURL, document: document})
+	if len(cache.documents) > capacity {
+		excess := len(cache.documents) - capacity
+		copy(cache.documents, cache.documents[excess:])
+		clear(cache.documents[capacity:])
+		cache.documents = cache.documents[:capacity]
+	}
 }
 
 type lyricRow struct {
@@ -55,8 +89,9 @@ func (service *lyricsService) Download(
 	ctx context.Context,
 	pageURL string,
 	trackTitle string,
+	config domain.LyricConfig,
 ) (string, string, error) {
-	document, err := service.document(ctx, pageURL)
+	document, err := service.document(ctx, pageURL, config.MaxCacheSize)
 	if err != nil {
 		return "", "", err
 	}
@@ -68,7 +103,6 @@ func (service *lyricsService) Download(
 		return "", "", fmt.Errorf("lyrics page %s contains no lyric table", pageURL)
 	}
 	selected := selectLyricTable(tables, trackTitle)
-	config := *service.wiki.config.Lyric
 	if config.Output == domain.LyricLRC {
 		title := strings.TrimSpace(lyricsHeadingPrefix.ReplaceAllString(document.Find(".firstHeading").First().Text(), ""))
 		if title == "" {
@@ -88,11 +122,10 @@ func (service *lyricsService) Download(
 func (service *lyricsService) document(
 	ctx context.Context,
 	pageURL string,
+	capacity int,
 ) (*goquery.Document, error) {
-	for _, cached := range service.cache.documents {
-		if cached.url == pageURL {
-			return cached.document, nil
-		}
+	if cached, ok := service.cache.get(pageURL); ok {
+		return cached, nil
 	}
 	data, err := service.wiki.get(ctx, pageURL)
 	if err != nil {
@@ -102,14 +135,7 @@ func (service *lyricsService) document(
 	if err != nil {
 		return nil, fmt.Errorf("parse lyrics page %s: %w", pageURL, err)
 	}
-	capacity := service.wiki.config.Lyric.MaxCacheSize
-	if capacity <= 0 {
-		capacity = domain.DefaultLyricConfig().MaxCacheSize
-	}
-	service.cache.documents = append(service.cache.documents, cachedLyricsDocument{url: pageURL, document: document})
-	if len(service.cache.documents) > capacity {
-		service.cache.documents = service.cache.documents[len(service.cache.documents)-capacity:]
-	}
+	service.cache.put(pageURL, document, capacity)
 	return document, nil
 }
 

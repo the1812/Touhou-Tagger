@@ -39,7 +39,7 @@ func TestSearchFiltersLyricEntries(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	wiki, err := New(server.Client(), server.URL, testMetadataConfig(nil))
+	wiki, err := New(server.Client(), server.URL)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +66,7 @@ func TestFindLyricURLFiltersUnsupportedLinks(t *testing.T) {
 		{name: "external", link: `<a class="external" href="https://example.com/歌词:External">歌词</a>`},
 		{name: "no link", link: `<span>无歌词</span>`},
 	}
-	wiki, err := New(http.DefaultClient, "https://fixture.invalid", testMetadataConfig(nil))
+	wiki, err := New(http.DefaultClient, "https://fixture.invalid")
 	if err != nil {
 		t.Fatal(err)
 	}

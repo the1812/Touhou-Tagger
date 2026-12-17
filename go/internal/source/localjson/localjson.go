@@ -36,7 +36,7 @@ func (Source) SearchCandidates(
 func (Source) GetMetadata(
 	ctx context.Context,
 	id string,
-	cover []byte,
+	options source.FetchOptions,
 ) ([]domain.Metadata, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -55,5 +55,5 @@ func (Source) GetMetadata(
 	if err := json.Unmarshal(data, &metadata); err != nil {
 		return nil, &domain.ParseError{Kind: domain.MetadataData, Err: fmt.Errorf("parse local metadata %q: %w", id, err)}
 	}
-	return domain.ExpandMetadata(metadata, cover), nil
+	return domain.ExpandMetadata(metadata, options.Cover), nil
 }

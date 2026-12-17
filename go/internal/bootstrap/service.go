@@ -2,7 +2,6 @@ package bootstrap
 
 import (
 	"net/http"
-	"time"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/application"
 	"github.com/the1812/Touhou-Tagger/go/internal/config"
@@ -40,7 +39,7 @@ func NewService(options Options) (*application.Service, error) {
 	if sources == nil {
 		client := options.Client
 		if client == nil {
-			client = &http.Client{Timeout: time.Duration(runtimeConfig.Timeout) * time.Second}
+			client = &http.Client{}
 		}
 		thbWikiURL := options.THBWikiURL
 		if thbWikiURL == "" {
@@ -50,7 +49,7 @@ func NewService(options Options) (*application.Service, error) {
 		if doujinMetaURL == "" {
 			doujinMetaURL = DefaultDoujinMetaURL
 		}
-		wiki, err := thbwiki.New(client, thbWikiURL, runtimeConfig)
+		wiki, err := thbwiki.New(client, thbWikiURL)
 		if err != nil {
 			return nil, err
 		}

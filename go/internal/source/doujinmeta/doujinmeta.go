@@ -88,8 +88,9 @@ func (sourceClient *Source) SearchCandidates(
 func (sourceClient *Source) GetMetadata(
 	ctx context.Context,
 	id string,
-	cover []byte,
+	options source.FetchOptions,
 ) ([]domain.Metadata, error) {
+	cover := options.Cover
 	endpoint := sourceClient.resolveResource("/api/albums/", id)
 	var detail albumDetail
 	if _, err := sourceClient.client.R().SetContext(ctx).SetResult(&detail).

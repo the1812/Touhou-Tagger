@@ -16,7 +16,7 @@ import (
 	"github.com/the1812/Touhou-Tagger/go/internal/source"
 )
 
-var requests = source.NewRequestLimiter(1100 * time.Millisecond)
+const requestInterval = 1100 * time.Millisecond
 
 type Source struct {
 	client *resty.Client
@@ -73,10 +73,8 @@ type release struct {
 }
 
 func New(client *http.Client) *Source {
-	api := source.NewHTTPClient(client).SetBaseURL("https://musicbrainz.org/ws/2")
-	api.OnBeforeRequest(func(_ *resty.Client, request *resty.Request) error {
-		return requests.Wait(request.Context())
-	})
+	api := source.NewRateLimitedHTTPClient(client, source.NewRequestLimiter(requestInterval)).
+		SetBaseURL("https://musicbrainz.org/ws/2")
 	return &Source{client: api, images: source.NewHTTPClient(client)}
 }
 
@@ -103,7 +101,8 @@ func (provider *Source) SearchCandidates(ctx context.Context, query string, opti
 	return candidates, nil
 }
 
-func (provider *Source) GetMetadata(ctx context.Context, id string, cover []byte) ([]domain.Metadata, error) {
+func (provider *Source) GetMetadata(ctx context.Context, id string, options source.FetchOptions) ([]domain.Metadata, error) {
+	cover := options.Cover
 	var album release
 	if _, err := provider.client.R().SetContext(ctx).SetQueryParams(map[string]string{
 		"fmt": "json",

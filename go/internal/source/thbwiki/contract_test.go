@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
+	"github.com/the1812/Touhou-Tagger/go/internal/source"
 	"github.com/the1812/Touhou-Tagger/go/internal/testutil"
 )
 
@@ -44,7 +45,7 @@ func TestAlbumContracts(t *testing.T) {
 			if err := json.Unmarshal(testutil.ReadFixture(t, append(base, "expected.json")...), &contract); err != nil {
 				t.Fatalf("parse album contract: %v", err)
 			}
-			wiki, err := New(http.DefaultClient, "https://fixture.invalid", testMetadataConfig(nil))
+			wiki, err := New(http.DefaultClient, "https://fixture.invalid")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -52,7 +53,7 @@ func TestAlbumContracts(t *testing.T) {
 			if contract.Cover {
 				cover = []byte("fixture cover")
 			}
-			actual, err := wiki.ParseAlbumHTML(context.Background(), page, cover)
+			actual, err := wiki.ParseAlbumHTML(context.Background(), page, source.FetchOptions{Cover: cover})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -91,15 +92,15 @@ func TestLyricContracts(t *testing.T) {
 						}
 					}))
 					defer server.Close()
-					lyric := &domain.LyricConfig{
+					lyric := domain.LyricConfig{
 						Type: contract.Type, Output: domain.LyricMetadata, Time: contract.Time,
 						TranslationSeparator: contract.TranslationSeparator, MaxCacheSize: 10,
 					}
-					wiki, err := New(server.Client(), server.URL, testMetadataConfig(lyric))
+					wiki, err := New(server.Client(), server.URL)
 					if err != nil {
 						t.Fatal(err)
 					}
-					actual, language, err := wiki.lyrics.Download(context.Background(), server.URL+"/page", contract.Title)
+					actual, language, err := wiki.lyrics.Download(context.Background(), server.URL+"/page", contract.Title, lyric)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -155,11 +156,11 @@ func TestLRCContracts(t *testing.T) {
 			defer server.Close()
 			lyric := domain.DefaultLyricConfig()
 			lyric.Output = domain.LyricLRC
-			wiki, err := New(server.Client(), server.URL, testMetadataConfig(&lyric))
+			wiki, err := New(server.Client(), server.URL)
 			if err != nil {
 				t.Fatal(err)
 			}
-			actual, language, err := wiki.lyrics.Download(context.Background(), server.URL+"/page", testCase.trackTitle)
+			actual, language, err := wiki.lyrics.Download(context.Background(), server.URL+"/page", testCase.trackTitle, lyric)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -173,13 +174,5 @@ func TestLRCContracts(t *testing.T) {
 				t.Errorf("LRC path %q does not end with %q", path, testCase.pathSuffix)
 			}
 		})
-	}
-}
-
-func testMetadataConfig(lyric *domain.LyricConfig) domain.MetadataConfig {
-	return domain.MetadataConfig{
-		Lyric: lyric, LyricEnabled: lyric != nil,
-		CommentLanguage: "zho", Separator: domain.DefaultMetadataSeparator,
-		Timeout: 5, Retry: 1,
 	}
 }

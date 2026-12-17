@@ -42,7 +42,7 @@ func TestSearchAndFetch(t *testing.T) {
 	if len(candidates) != 1 || candidates[0].ID != "01k3z4p8q9r0s1t2v3w4x5y6z7" || candidates[0].Name != "Test Album" {
 		t.Fatalf("unexpected candidates: %#v", candidates)
 	}
-	metadata, err := source.GetMetadata(context.Background(), candidates[0].ID, nil)
+	metadata, err := source.GetMetadata(context.Background(), candidates[0].ID, sourceapi.FetchOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}

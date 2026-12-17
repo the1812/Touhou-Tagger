@@ -19,7 +19,6 @@ import (
 type Source struct {
 	client *resty.Client
 	base   *url.URL
-	config domain.MetadataConfig
 	lyrics *lyricsService
 }
 
@@ -33,12 +32,12 @@ type parseResponse struct {
 	} `json:"error"`
 }
 
-func New(client *http.Client, base string, config domain.MetadataConfig) (*Source, error) {
+func New(client *http.Client, base string) (*Source, error) {
 	parsed, err := url.Parse(base)
 	if err != nil {
 		return nil, fmt.Errorf("parse THBWiki base URL: %w", err)
 	}
-	instance := &Source{client: source.NewHTTPClient(client), base: parsed, config: config}
+	instance := &Source{client: source.NewHTTPClient(client), base: parsed}
 	instance.lyrics = newLyricsService(instance)
 	return instance, nil
 }
@@ -93,7 +92,7 @@ func (wiki *Source) SearchCandidates(
 func (wiki *Source) GetMetadata(
 	ctx context.Context,
 	id string,
-	cover []byte,
+	options source.FetchOptions,
 ) ([]domain.Metadata, error) {
 	endpoint := wiki.apiEndpoint()
 	parameters := endpoint.Query()
@@ -114,7 +113,7 @@ func (wiki *Source) GetMetadata(
 	if response.Parse.Text == "" {
 		return nil, &domain.ParseError{Kind: domain.RemoteResponse, Err: errors.New("THBWiki parse response has no parse.text")}
 	}
-	return wiki.ParseAlbumHTML(ctx, response.Parse.Text, cover)
+	return wiki.ParseAlbumHTML(ctx, response.Parse.Text, options)
 }
 
 func (wiki *Source) apiEndpoint() *url.URL {
@@ -124,8 +123,9 @@ func (wiki *Source) apiEndpoint() *url.URL {
 func (wiki *Source) ParseAlbumHTML(
 	ctx context.Context,
 	htmlContent string,
-	cover []byte,
+	options source.FetchOptions,
 ) ([]domain.Metadata, error) {
+	cover := options.Cover
 	document, err := goquery.NewDocumentFromReader(strings.NewReader(htmlContent))
 	if err != nil {
 		return nil, &domain.ParseError{Kind: domain.RemoteResponse, Err: fmt.Errorf("parse THBWiki album HTML: %w", err)}
@@ -169,7 +169,7 @@ func (wiki *Source) ParseAlbumHTML(
 			if findTrackNumberCell(row).Length() == 0 {
 				return true
 			}
-			item, err := wiki.parseTrack(ctx, row)
+			item, err := wiki.parseTrack(ctx, row, options.Lyric)
 			if err != nil {
 				parseErr = err
 				return false

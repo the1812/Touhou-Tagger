@@ -16,8 +16,9 @@ import (
 	"github.com/the1812/Touhou-Tagger/go/internal/source"
 )
 
+const requestInterval = 3 * time.Second
+
 var (
-	requests      = source.NewRequestLimiter(3 * time.Second)
 	nameSuffix    = regexp.MustCompile(` \(\d+\)$`)
 	trackPosition = regexp.MustCompile(`(?i)^(?:(?:CD)?(\d+)[-.])?(\d+)$`)
 	roleDetail    = regexp.MustCompile(`\[[^\]]*\]`)
@@ -64,10 +65,8 @@ type release struct {
 }
 
 func New(client *http.Client) *Source {
-	api := source.NewHTTPClient(client).SetBaseURL("https://api.discogs.com")
-	api.OnBeforeRequest(func(_ *resty.Client, request *resty.Request) error {
-		return requests.Wait(request.Context())
-	})
+	api := source.NewRateLimitedHTTPClient(client, source.NewRequestLimiter(requestInterval)).
+		SetBaseURL("https://api.discogs.com")
 	return &Source{client: api, images: source.NewHTTPClient(client)}
 }
 
@@ -110,7 +109,8 @@ func (provider *Source) SearchCandidates(ctx context.Context, query string, opti
 	return candidates, nil
 }
 
-func (provider *Source) GetMetadata(ctx context.Context, id string, cover []byte) ([]domain.Metadata, error) {
+func (provider *Source) GetMetadata(ctx context.Context, id string, options source.FetchOptions) ([]domain.Metadata, error) {
+	cover := options.Cover
 	var album release
 	if _, err := provider.client.R().SetContext(ctx).SetResult(&album).Get("/releases/" + url.PathEscape(id)); err != nil {
 		return nil, fmt.Errorf("fetch Discogs release %q: %w", id, err)

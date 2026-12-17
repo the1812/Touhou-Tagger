@@ -47,6 +47,7 @@ func findTrackNumberCell(row *goquery.Selection) *goquery.Selection {
 func (wiki *Source) parseTrack(
 	ctx context.Context,
 	row *goquery.Selection,
+	lyricConfig *domain.LyricConfig,
 ) (domain.Metadata, error) {
 	match := leadingNumber.FindStringSubmatch(findTrackNumberCell(row).Text())
 	if len(match) < 2 {
@@ -58,9 +59,9 @@ func (wiki *Source) parseTrack(
 	}
 	title := strings.TrimSpace(row.Find(".title").First().Text())
 	metadata := domain.Metadata{Title: title, TrackNumber: strconv.Itoa(number)}
-	if wiki.config.Lyric != nil {
+	if lyricConfig != nil {
 		if lyricURL := wiki.findLyricURL(row); lyricURL != "" {
-			lyric, language, lyricErr := wiki.lyrics.Download(ctx, lyricURL, title)
+			lyric, language, lyricErr := wiki.lyrics.Download(ctx, lyricURL, title, *lyricConfig)
 			if lyricErr != nil {
 				return domain.Metadata{}, fmt.Errorf("fetch lyrics for %q: %w", title, lyricErr)
 			}

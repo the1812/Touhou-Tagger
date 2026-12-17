@@ -2,8 +2,8 @@ package application
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"time"
 
@@ -22,6 +22,17 @@ type Service struct {
 	CoverProcessor tagio.CoverProcessor
 	Config         domain.MetadataConfig
 	Events         EventSink
+}
+
+func (service *Service) With(config domain.MetadataConfig, events EventSink) *Service {
+	clone := *service
+	clone.Config = config
+	if config.Lyric != nil {
+		lyric := *config.Lyric
+		clone.Config.Lyric = &lyric
+	}
+	clone.Events = events
+	return &clone
 }
 
 type AlbumMetadata struct {
@@ -57,11 +68,21 @@ func (service *Service) SearchCandidates(
 	if err := service.emit(domain.ProgressEvent{Stage: domain.StageSearch, Message: query}); err != nil {
 		return nil, err
 	}
-	return withRetry(ctx, service.Config, func(attemptContext context.Context) ([]domain.AlbumCandidate, error) {
-		return metadataSource.SearchCandidates(attemptContext, query, source.SearchOptions{
-			IncludeThumbnails: options.IncludeThumbnails,
-		})
+	requestCtx := service.requestContext(ctx)
+	return metadataSource.SearchCandidates(requestCtx, query, source.SearchOptions{
+		IncludeThumbnails: options.IncludeThumbnails,
 	})
+}
+
+func ReadLocalCover(path string) ([]byte, error) {
+	cover, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read local cover %q: %w", path, err)
+	}
+	if mime := http.DetectContentType(cover); mime != "image/jpeg" && mime != "image/png" {
+		return nil, fmt.Errorf("local cover %q must be JPEG or PNG", path)
+	}
+	return cover, nil
 }
 
 func (service *Service) GetAlbumMetadata(
@@ -75,9 +96,9 @@ func (service *Service) GetAlbumMetadata(
 	var cover []byte
 	if scan.CoverPath != "" {
 		var err error
-		cover, err = os.ReadFile(scan.CoverPath)
+		cover, err = ReadLocalCover(scan.CoverPath)
 		if err != nil {
-			return AlbumMetadata{}, fmt.Errorf("read local cover %q: %w", scan.CoverPath, err)
+			return AlbumMetadata{}, err
 		}
 	}
 	metadataSourceName := candidate.Source
@@ -93,13 +114,11 @@ func (service *Service) GetAlbumMetadata(
 	if err := service.emit(domain.ProgressEvent{Stage: domain.StageFetch, Directory: scan.Directory, Message: metadataID}); err != nil {
 		return AlbumMetadata{}, err
 	}
-	metadata, err := withRetry(
-		ctx,
-		service.Config,
-		func(attemptContext context.Context) ([]domain.Metadata, error) {
-			return metadataSource.GetMetadata(attemptContext, metadataID, cover)
-		},
-	)
+	requestCtx := service.requestContext(ctx)
+	metadata, err := metadataSource.GetMetadata(requestCtx, metadataID, source.FetchOptions{
+		Cover: cover,
+		Lyric: service.Config.Lyric,
+	})
 	if err != nil {
 		return AlbumMetadata{}, err
 	}
@@ -113,46 +132,13 @@ func (service *Service) GetAlbumMetadata(
 	return AlbumMetadata{Metadata: metadata, Cover: cover, CoverSource: coverSource}, nil
 }
 
-func (service *Service) emit(event domain.ProgressEvent) error {
-	if service.Events != nil {
-		if err := service.Events(event); err != nil {
-			return fmt.Errorf("emit %s progress: %w", event.Stage, err)
-		}
-	}
-	return nil
+func (service *Service) requestContext(ctx context.Context) context.Context {
+	return source.WithRequestPolicy(ctx, source.RequestPolicy{
+		Timeout: time.Duration(service.Config.Timeout) * time.Second,
+		Retry:   service.Config.Retry,
+	})
 }
 
-func withRetry[T any](
-	ctx context.Context,
-	config domain.MetadataConfig,
-	action func(context.Context) (T, error),
-) (T, error) {
-	var zero T
-	attempts := config.Retry
-	if attempts < 1 {
-		attempts = 1
-	}
-	timeout := time.Duration(config.Timeout) * time.Second
-	var failures []error
-	for attempt := 1; attempt <= attempts; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return zero, err
-		}
-		attemptContext := ctx
-		cancel := func() {}
-		if timeout > 0 {
-			attemptContext, cancel = context.WithTimeout(ctx, timeout)
-		}
-		value, err := action(attemptContext)
-		timedOut := errors.Is(attemptContext.Err(), context.DeadlineExceeded) || errors.Is(err, context.DeadlineExceeded)
-		cancel()
-		if err == nil {
-			return value, nil
-		}
-		failures = append(failures, fmt.Errorf("attempt %d: %w", attempt, err))
-		if !timedOut {
-			return zero, err
-		}
-	}
-	return zero, fmt.Errorf("operation failed after %d attempts: %w", attempts, errors.Join(failures...))
+func (service *Service) emit(event domain.ProgressEvent) error {
+	return service.Events.emit(event)
 }
