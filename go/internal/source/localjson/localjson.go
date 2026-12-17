@@ -15,23 +15,8 @@ import (
 
 type Source struct{}
 
-func (Source) SearchCandidates(
-	ctx context.Context,
-	query string,
-	_ source.SearchOptions,
-) ([]domain.AlbumCandidate, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
-	path, err := filepath.Abs(query)
-	if err != nil {
-		return nil, fmt.Errorf("resolve metadata path: %w", err)
-	}
-	if _, err := os.Stat(path); err != nil {
-		return nil, fmt.Errorf("open local metadata %q: %w", path, err)
-	}
-	return []domain.AlbumCandidate{{ID: path, Name: filepath.Base(path), Source: "local-json"}}, nil
-}
+func (Source) ID() string   { return domain.LocalJSONSource }
+func (Source) Name() string { return "本地 metadata.json" }
 
 func (Source) GetMetadata(
 	ctx context.Context,

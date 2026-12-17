@@ -11,6 +11,7 @@ import (
 	id3v2 "github.com/bogem/id3v2/v2"
 	"github.com/go-flac/flacvorbis"
 	flacfile "github.com/go-flac/go-flac"
+	"github.com/the1812/Touhou-Tagger/go/internal/coverimage"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 	"github.com/the1812/Touhou-Tagger/go/internal/tagio"
 	flactag "github.com/the1812/Touhou-Tagger/go/internal/tagio/flac"
@@ -55,7 +56,7 @@ func TestMetadataRoundTrip(t *testing.T) {
 			if err := os.WriteFile(path, testutil.ReadFixture(t, testCase.fixturePath...), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if err := testCase.writer.Write(context.Background(), path, expected, config); err != nil {
+			if err := testCase.writer.Write(context.Background(), path, expected, tagio.WriteOptions{Config: config, Cover: coverimage.Inspect(expected.CoverImage)}); err != nil {
 				t.Fatal(err)
 			}
 			read, err := testCase.reader.Read(context.Background(), path, config, tagio.ReadOptions{})
@@ -105,7 +106,7 @@ func TestID3WriterReplacesOwnedFramesAndPreservesUnknown(t *testing.T) {
 	metadata := domain.Metadata{
 		Title: "Title", Artists: []string{"Artist"}, Album: "Album", DiscNumber: "1", TrackNumber: "1",
 	}
-	if err := (id3tag.Writer{}).Write(context.Background(), path, metadata, domain.DefaultMetadataConfig()); err != nil {
+	if err := (id3tag.Writer{}).Write(context.Background(), path, metadata, tagio.WriteOptions{Config: domain.DefaultMetadataConfig(), Cover: coverimage.Inspect(metadata.CoverImage)}); err != nil {
 		t.Fatal(err)
 	}
 	tag, err = id3v2.Open(path, id3v2.Options{Parse: true})
@@ -167,7 +168,7 @@ func TestID3WriterSupportsVersion23AlbumOrder(t *testing.T) {
 		DiscNumber: "1", TrackNumber: "1", CoverImage: testutil.ReadFixture(t, "media", "images", "cover.jpg"),
 	}
 	config := domain.DefaultMetadataConfig()
-	if err = (id3tag.Writer{}).Write(context.Background(), path, metadata, config); err != nil {
+	if err = (id3tag.Writer{}).Write(context.Background(), path, metadata, tagio.WriteOptions{Config: config, Cover: coverimage.Inspect(metadata.CoverImage)}); err != nil {
 		t.Fatal(err)
 	}
 	tag, err = id3v2.Open(path, id3v2.Options{Parse: true})
@@ -235,7 +236,7 @@ func TestFLACWriterPreservesUnownedComments(t *testing.T) {
 	metadata := domain.Metadata{
 		Title: "Title", Artists: []string{"Artist"}, Album: "Album", DiscNumber: "1", TrackNumber: "1",
 	}
-	if err := (flactag.Writer{}).Write(context.Background(), path, metadata, domain.DefaultMetadataConfig()); err != nil {
+	if err := (flactag.Writer{}).Write(context.Background(), path, metadata, tagio.WriteOptions{Config: domain.DefaultMetadataConfig(), Cover: coverimage.Inspect(metadata.CoverImage)}); err != nil {
 		t.Fatal(err)
 	}
 	file, err = flacfile.ParseFile(path)

@@ -19,8 +19,8 @@ func TestNewServiceSeparatesStoredLyricPreferenceFromRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if service.Config.Lyric != nil {
-		t.Fatalf("runtime config enabled stored lyric preference: %#v", service.Config)
+	if service.Config().Lyric != nil {
+		t.Fatalf("runtime config enabled stored lyric preference: %#v", service.Config())
 	}
 	if stored.Lyric.Output != domain.LyricLRC {
 		t.Fatalf("stored lyric preference was modified: %#v", stored)
@@ -31,7 +31,7 @@ func TestNewServiceSeparatesStoredLyricPreferenceFromRuntime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if service.Config.Lyric == nil || service.Config.Lyric.Output != domain.LyricLRC {
-		t.Fatalf("runtime config ignored enabled lyric preference: %#v", service.Config)
+	if service.Config().Lyric == nil || service.Config().Lyric.Output != domain.LyricLRC {
+		t.Fatalf("runtime config ignored enabled lyric preference: %#v", service.Config())
 	}
 }

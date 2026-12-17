@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/the1812/Touhou-Tagger/go/internal/coverimage"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 )
 
@@ -47,11 +48,11 @@ func (service *Service) saveDump(ctx context.Context, scan domain.AlbumScan, dum
 	cover := dump.Cover()
 	var coverPath string
 	if options.Cover && len(cover) > 0 {
-		info := InspectCover(cover)
+		info := coverimage.Inspect(cover)
 		if info.Err != nil {
 			return info.Err
 		}
-		coverPath = info.path(filepath.Dir(output))
+		coverPath = info.Path(filepath.Dir(output))
 		if pathKey(output) == pathKey(coverPath) {
 			return fmt.Errorf("metadata and cover output paths must differ: %q", output)
 		}
@@ -79,7 +80,7 @@ func (service *Service) saveDump(ctx context.Context, scan domain.AlbumScan, dum
 			return fmt.Errorf("write cover %q: %w", coverPath, err)
 		}
 	}
-	if err := service.emit(domain.ProgressEvent{
+	if err := service.events.emit(domain.ProgressEvent{
 		Stage:     domain.StageComplete,
 		Directory: scan.Directory,
 		Current:   len(dump.Metadata),

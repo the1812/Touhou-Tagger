@@ -47,28 +47,26 @@ func NewService(options Options) (*application.Service, error) {
 		if doujinMetaURL == "" {
 			doujinMetaURL = DefaultDoujinMetaURL
 		}
-		wiki, err := thbwiki.New(client, thbWikiURL)
+		thbWiki, err := thbwiki.New(client, thbWikiURL)
 		if err != nil {
 			return nil, err
 		}
 		if options.LyricsCache != nil {
-			wiki.SetLyricsCache(options.LyricsCache)
+			thbWiki.SetLyricsCache(options.LyricsCache)
 		}
-		doujin, err := doujinmeta.New(client, doujinMetaURL)
+		doujinMeta, err := doujinmeta.New(client, doujinMetaURL)
 		if err != nil {
 			return nil, err
 		}
 		sources = source.Registry{
-			"thb-wiki":     wiki,
-			"doujin-meta":  doujin,
-			"local-json":   localjson.Source{},
-			"music-brainz": musicbrainz.New(client),
-			"discogs":      discogs.New(client),
+			thbWiki,
+			doujinMeta,
+			musicbrainz.New(client),
+			discogs.New(client),
+			localjson.Source{},
 		}
 	}
-	return &application.Service{
-		Config:         options.Config,
-		Events:         options.Events,
+	return application.NewService(application.Dependencies{
 		CoverProcessor: options.CoverProcessor,
 		Sources:        sources,
 		Readers: tagio.Readers{
@@ -79,5 +77,5 @@ func NewService(options Options) (*application.Service, error) {
 			domain.FormatMP3:  id3tag.Writer{},
 			domain.FormatFLAC: flactag.Writer{},
 		},
-	}, nil
+	}).With(options.Config, options.Events), nil
 }

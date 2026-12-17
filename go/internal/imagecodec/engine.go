@@ -1,26 +1,20 @@
 package imagecodec
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"errors"
 	"fmt"
 	"image"
 	"image/draw"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"math"
 	"sync"
 	"sync/atomic"
 
 	extism "github.com/extism/go-sdk"
 	"github.com/tetratelabs/wazero"
+	"github.com/the1812/Touhou-Tagger/go/internal/coverimage"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
-	_ "golang.org/x/image/bmp"
-	_ "golang.org/x/image/tiff"
-	_ "golang.org/x/image/webp"
 )
 
 const defaultPoolSize = 1
@@ -146,7 +140,7 @@ func (e *Engine) Compress(
 		}
 		return output, nil
 	}
-	decoded, _, err := image.Decode(bytes.NewReader(data))
+	decoded, err := coverimage.Decode(data)
 	if err != nil {
 		releaseErr := e.release(ctx, slot.instance, false)
 		return nil, errors.Join(fmt.Errorf("decode cover: %w", err), releaseErr)

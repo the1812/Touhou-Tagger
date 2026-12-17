@@ -35,10 +35,7 @@ func (service *BatchService) ScanBatchDirectories(
 	if sourceName == "" {
 		sourceName = service.runtime.getConfig().Source
 	}
-	applicationService, err := service.runtime.service(nil)
-	if err != nil {
-		return BatchPreview{}, err
-	}
+	applicationService := service.runtime.baseService.With(service.runtime.getConfig().Metadata(), nil)
 	entries, err := applicationService.ScanBatch(ctx, directory, depth)
 	if err != nil {
 		return BatchPreview{}, err

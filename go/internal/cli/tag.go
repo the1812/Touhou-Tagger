@@ -34,10 +34,7 @@ func (runner *Runner) tagDirectory(
 	}
 	options := album.Options
 	options.Interactive = options.Interactive && !runner.options.NoInteractive
-	service, err := runner.service(options.Metadata())
-	if err != nil {
-		return err
-	}
+	service := runner.baseService.With(options.Metadata(), runner.reportProgress)
 	scan := album.Scan
 	albumName := album.Name
 	if !batch && options.Interactive {
@@ -49,9 +46,9 @@ func (runner *Runner) tagDirectory(
 			albumName = answer
 		}
 	}
-	candidate := domain.AlbumCandidate{ID: scan.MetadataPath, Name: albumName, Source: "local-json"}
+	candidate := domain.AlbumCandidate{ID: scan.MetadataPath, Name: albumName, Source: domain.LocalJSONSource}
 	if scan.MetadataPath == "" {
-		candidates, err := service.SearchCandidates(ctx, albumName, options.Source, application.SearchOptions{})
+		candidates, err := service.SearchCandidates(ctx, albumName, application.SearchOptions{})
 		if err != nil {
 			return err
 		}
@@ -68,7 +65,7 @@ func (runner *Runner) tagDirectory(
 	if err != nil {
 		return err
 	}
-	if candidate.Source == "local-json" && len(data.Metadata) > 0 {
+	if candidate.Source == domain.LocalJSONSource && len(data.Metadata) > 0 {
 		candidate.Name = data.Metadata[0].Album
 	}
 	draft := service.NewPlanDraft(ctx, album, candidate, data, runner.defaultSource)
@@ -79,7 +76,7 @@ func (runner *Runner) tagDirectory(
 			}
 		}
 	}
-	if _, err := draft.Execute(ctx, service.Events); err != nil {
+	if _, err := draft.Execute(ctx, runner.reportProgress); err != nil {
 		return err
 	}
 

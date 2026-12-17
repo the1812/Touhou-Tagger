@@ -24,7 +24,7 @@ func OpenAlbum(ctx context.Context, directory string, base config.RuntimeOptions
 		return Album{}, err
 	}
 	if scan.MetadataPath != "" {
-		resolved.Source = "local-json"
+		resolved.Source = domain.LocalJSONSource
 	}
 	return Album{Scan: scan, Options: resolved, Name: albumName(scan.Directory, resolved.DefaultAlbumHint)}, nil
 }

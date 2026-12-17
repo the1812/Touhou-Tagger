@@ -14,7 +14,7 @@ type searchAPIError struct {
 	Info string `json:"info"`
 }
 
-func (wiki *Source) loadSearchDetails(ctx context.Context, candidates []domain.AlbumCandidate, options source.SearchOptions) error {
+func (thbWiki *Source) loadSearchDetails(ctx context.Context, candidates []domain.AlbumCandidate, options source.SearchOptions) error {
 	conditions := make([]string, len(candidates))
 	for index, candidate := range candidates {
 		conditions[index] = "[[" + candidate.ID + "]]"
@@ -33,10 +33,10 @@ func (wiki *Source) loadSearchDetails(ctx context.Context, candidates []domain.A
 	if options.IncludeThumbnails {
 		fields += "|?封面图片"
 	}
-	if _, err := wiki.client.R().SetContext(ctx).SetQueryParams(map[string]string{
+	if _, err := thbWiki.client.R().SetContext(ctx).SetQueryParams(map[string]string{
 		"action": "ask", "format": "json",
 		"query": strings.Join(conditions, " OR ") + fields + "|limit=" + fmt.Sprint(len(candidates)),
-	}).SetResult(&details).ForceContentType("application/json").Get(wiki.apiEndpoint().String()); err != nil {
+	}).SetResult(&details).ForceContentType("application/json").Get(thbWiki.apiEndpoint().String()); err != nil {
 		return fmt.Errorf("query THBWiki search details: %w", err)
 	}
 	if details.Error != nil {
@@ -78,10 +78,10 @@ func (wiki *Source) loadSearchDetails(ctx context.Context, candidates []domain.A
 		} `json:"query"`
 		Error *searchAPIError `json:"error"`
 	}
-	if _, err := wiki.client.R().SetContext(ctx).SetQueryParams(map[string]string{
+	if _, err := thbWiki.client.R().SetContext(ctx).SetQueryParams(map[string]string{
 		"action": "query", "format": "json", "formatversion": "2", "prop": "imageinfo",
 		"titles": strings.Join(titles, "|"), "iiprop": "url", "iiurlwidth": "500", "iiurlheight": "500",
-	}).SetResult(&images).ForceContentType("application/json").Get(wiki.apiEndpoint().String()); err != nil {
+	}).SetResult(&images).ForceContentType("application/json").Get(thbWiki.apiEndpoint().String()); err != nil {
 		return fmt.Errorf("query THBWiki search covers: %w", err)
 	}
 	if images.Error != nil {

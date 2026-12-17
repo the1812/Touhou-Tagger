@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/the1812/Touhou-Tagger/go/internal/coverimage"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 )
 
@@ -27,7 +28,7 @@ type DraftPreview struct {
 	PlanPreview
 	Source       string
 	CoverSource  string
-	Cover        CoverInfo
+	Cover        coverimage.Info
 	SaveCover    bool
 	CanSaveCover bool
 	WriteFiles   int
@@ -38,7 +39,6 @@ type PlanDraft struct {
 	scan        domain.AlbumScan
 	tracks      []domain.Metadata
 	options     PlanOptions
-	cover       CoverInfo
 	coverSource string
 	plan        *Plan
 	buildErr    error
@@ -56,22 +56,19 @@ func (service *Service) NewPlanDraft(
 		scan:        album.Scan,
 		tracks:      slices.Clone(data.Metadata),
 		coverSource: data.CoverSource,
-		options:     PlanOptions{Candidate: candidate, DefaultAlbumName: album.Name, DefaultSource: defaultSource},
+		options: PlanOptions{
+			Cover: data.Cover, Candidate: candidate,
+			DefaultAlbumName: album.Name, DefaultSource: defaultSource,
+		},
 	}
 	draft.scan.AudioFiles = slices.Clone(album.Scan.AudioFiles)
-	if len(data.Cover) > 0 {
-		draft.cover = InspectCover(data.Cover)
-		for index := range draft.tracks {
-			draft.tracks[index].CoverImage = data.Cover
-		}
-	}
 	draft.SetSaveCover(ctx, album.Options.Cover)
 	return draft
 }
 
-func (draft *PlanDraft) Directory() string { return draft.scan.Directory }
-func (draft *PlanDraft) Cover() CoverInfo  { return draft.cover }
-func (draft *PlanDraft) TrackCount() int   { return len(draft.tracks) }
+func (draft *PlanDraft) Directory() string      { return draft.scan.Directory }
+func (draft *PlanDraft) Cover() coverimage.Info { return draft.options.Cover }
+func (draft *PlanDraft) TrackCount() int        { return len(draft.tracks) }
 
 func (draft *PlanDraft) UpdateAlbum(ctx context.Context, album AlbumEdit) {
 	for index := range draft.tracks {
@@ -96,43 +93,50 @@ func (draft *PlanDraft) UpdateTrack(ctx context.Context, index int, track TrackE
 }
 
 func (draft *PlanDraft) SetSaveCover(ctx context.Context, enabled bool) {
-	draft.options.Cover = nil
-	if enabled && draft.cover.Available() {
-		path := draft.scan.CoverPath
-		if path == "" {
-			path = draft.cover.path(draft.scan.Directory)
+	draft.options.CoverPath = ""
+	if enabled && draft.options.Cover.Available() {
+		draft.options.CoverPath = draft.scan.CoverPath
+		if draft.options.CoverPath == "" {
+			draft.options.CoverPath = draft.options.Cover.Path(draft.scan.Directory)
 		}
-		draft.options.Cover = &CoverOutput{Path: path, Data: draft.cover.Data}
 	}
 	draft.rebuild(ctx, true)
 }
 
 func (draft *PlanDraft) rebuild(ctx context.Context, emit bool) {
-	draft.plan, draft.buildErr = draft.service.buildPlan(ctx, draft.scan, draft.tracks, draft.options, draft.cover.Err, emit)
+	draft.plan, draft.buildErr = draft.service.buildPlan(ctx, draft.scan, draft.tracks, draft.options)
+	if emit && draft.buildErr == nil {
+		draft.buildErr = draft.service.events.emit(domain.ProgressEvent{
+			Stage: domain.StagePlan, Directory: draft.scan.Directory, Total: len(draft.plan.preview.Items),
+		})
+		if draft.buildErr != nil {
+			draft.plan = nil
+		}
+	}
 }
 
 func (draft *PlanDraft) Issues() PlanIssues {
 	if draft.plan != nil {
-		return draft.plan.Preview().Issues
+		return draft.plan.preview.Issues.clone()
 	}
 	return PlanIssues{
 		BuildError: draft.buildErr,
-		CoverError: draft.cover.Err,
+		CoverError: draft.options.Cover.Err,
 		Tracks:     inspectTracks(draft.tracks, len(draft.scan.AudioFiles)),
 	}
 }
 
 func (draft *PlanDraft) CanExecute() bool {
-	return draft.plan != nil && draft.plan.Preview().Issues.Err() == nil
+	return draft.plan != nil && draft.plan.preview.Issues.Err() == nil
 }
 
 func (draft *PlanDraft) Preview() DraftPreview {
 	preview := DraftPreview{
 		Source:       draft.options.Candidate.Source,
 		CoverSource:  draft.coverSource,
-		Cover:        draft.cover,
-		CanSaveCover: draft.cover.Available(),
-		SaveCover:    draft.options.Cover != nil,
+		Cover:        draft.options.Cover,
+		CanSaveCover: draft.options.Cover.Available(),
+		SaveCover:    draft.options.CoverPath != "",
 	}
 	if draft.plan != nil {
 		preview.PlanPreview = draft.plan.Preview()
@@ -156,10 +160,9 @@ func (draft *PlanDraft) Execute(ctx context.Context, events EventSink) (Executio
 	if draft.buildErr != nil {
 		return ExecutionResult{Reusable: true}, draft.buildErr
 	}
-	preview := draft.plan.Preview()
 	result, err := draft.plan.Execute(ctx, events)
 	if result.PathsUpdated {
-		for index, item := range preview.Items {
+		for index, item := range draft.plan.preview.Items {
 			draft.scan.AudioFiles[index].Path = item.TargetPath
 		}
 	}
@@ -167,7 +170,7 @@ func (draft *PlanDraft) Execute(ctx context.Context, events EventSink) (Executio
 		draft.scan.CoverPath = result.CoverPath
 	}
 	candidate := draft.options.Candidate
-	if err == nil && candidate.Source != "local-json" && candidate.Name != "" {
+	if err == nil && candidate.Source != domain.LocalJSONSource && candidate.Name != "" {
 		draft.options.DefaultAlbumName = candidate.Name
 	}
 	if result.Reusable {

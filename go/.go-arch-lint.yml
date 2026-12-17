@@ -16,6 +16,7 @@ components:
   domain: { in: internal/domain }
   config: { in: internal/config }
   filesystem: { in: internal/filesystem }
+  coverimage: { in: internal/coverimage }
   imagecodec: { in: internal/imagecodec }
   source: { in: internal/source }
   sourceAdapters:
@@ -41,17 +42,17 @@ deps:
   filesystem:
     mayDependOn: [domain]
   imagecodec:
-    mayDependOn: [domain]
+    mayDependOn: [coverimage, domain]
   source:
     mayDependOn: [domain, useragent]
   sourceAdapters:
     mayDependOn: [domain, source]
   tagio:
-    mayDependOn: [domain]
+    mayDependOn: [coverimage, domain]
   tagioAdapters:
     mayDependOn: [domain, tagio]
   application:
-    mayDependOn: [config, domain, filesystem, source, tagio]
+    mayDependOn: [config, coverimage, domain, filesystem, source, tagio]
   bootstrap:
     mayDependOn: [application, config, domain, source, sourceAdapters, tagio, tagioAdapters]
   cli:

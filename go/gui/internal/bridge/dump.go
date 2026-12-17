@@ -34,10 +34,7 @@ func (service *DumpService) Scan(ctx context.Context, directory string) (DumpSum
 	if err != nil {
 		return DumpSummary{}, err
 	}
-	applicationService, err := service.runtime.serviceWithConfig(album.Options.Metadata(), nil)
-	if err != nil {
-		return DumpSummary{}, err
-	}
+	applicationService := service.runtime.baseService.With(album.Options.Metadata(), nil)
 	dump, err := applicationService.ReadDump(ctx, album.Scan, false)
 	if err != nil {
 		return DumpSummary{}, err
@@ -71,10 +68,7 @@ func (service *DumpService) Extract(directory, path string) (DumpResult, error) 
 	if err != nil {
 		return DumpResult{}, err
 	}
-	applicationService, err := service.runtime.serviceWithConfig(album.Options.Metadata(), nil)
-	if err != nil {
-		return DumpResult{}, err
-	}
+	applicationService := service.runtime.baseService.With(album.Options.Metadata(), nil)
 	metadata, err := applicationService.DumpMetadata(ctx, album.Scan, application.DumpOptions{OutputPath: path, Cover: true})
 	if err != nil {
 		return DumpResult{}, err

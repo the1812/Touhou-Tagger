@@ -19,9 +19,9 @@ type cachedLyricsDocument struct {
 }
 
 type lyricsService struct {
-	wiki   *Source
-	cache  *LyricsCache
-	cdBase *url.URL
+	thbWiki *Source
+	cache   *LyricsCache
+	cdBase  *url.URL
 }
 
 type LyricsCache struct {
@@ -75,14 +75,14 @@ var (
 	formattingNewline   = regexp.MustCompile(`\n\s*`)
 )
 
-func newLyricsService(wiki *Source) *lyricsService {
-	cdBase := *wiki.base
+func newLyricsService(thbWiki *Source) *lyricsService {
+	cdBase := *thbWiki.base
 	hostname := strings.ToLower(cdBase.Hostname())
 	if hostname == "thwiki.cc" || strings.HasSuffix(hostname, ".thwiki.cc") {
 		cdBase.Scheme = "https"
 		cdBase.Host = "cd.thwiki.cc"
 	}
-	return &lyricsService{wiki: wiki, cache: &LyricsCache{}, cdBase: &cdBase}
+	return &lyricsService{thbWiki: thbWiki, cache: &LyricsCache{}, cdBase: &cdBase}
 }
 
 func (service *lyricsService) Download(
@@ -127,7 +127,7 @@ func (service *lyricsService) document(
 	if cached, ok := service.cache.get(pageURL); ok {
 		return cached, nil
 	}
-	data, err := service.wiki.get(ctx, pageURL)
+	data, err := service.thbWiki.get(ctx, pageURL)
 	if err != nil {
 		return nil, fmt.Errorf("download lyrics page %s: %w", pageURL, err)
 	}
@@ -314,7 +314,7 @@ func (service *lyricsService) downloadLRC(
 		Path:    "/lyrics/" + title + suffix,
 		RawPath: "/lyrics/" + url.PathEscape(title) + suffix,
 	})
-	data, err := service.wiki.get(ctx, endpoint.String())
+	data, err := service.thbWiki.get(ctx, endpoint.String())
 	if err != nil {
 		return "", fmt.Errorf("download LRC %s: %w", endpoint, err)
 	}

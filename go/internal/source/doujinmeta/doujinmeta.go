@@ -42,6 +42,9 @@ type albumDetail struct {
 	Tracks []domain.Metadata `json:"tracks"`
 }
 
+func (*Source) ID() string   { return "doujin-meta" }
+func (*Source) Name() string { return "Doujin Meta" }
+
 func New(client *http.Client, base string) (*Source, error) {
 	parsed, err := url.Parse(base)
 	if err != nil {
@@ -72,7 +75,7 @@ func (sourceClient *Source) SearchCandidates(
 		candidates[index] = domain.AlbumCandidate{
 			ID:     item.ID,
 			Name:   item.Album,
-			Source: "doujin-meta",
+			Source: sourceClient.ID(),
 		}
 		if options.IncludeThumbnails && item.Links.Cover != "" {
 			coverURL, err := sourceClient.baseURL.Parse(item.Links.Cover)

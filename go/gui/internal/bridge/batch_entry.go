@@ -131,7 +131,7 @@ func (entry *batchEntry) loadAlbum(ctx context.Context) error {
 	}
 	if album.Scan.MetadataPath != "" {
 		entry.candidates = []AlbumCandidate{candidateToDTO(domain.AlbumCandidate{
-			ID: "local-json", Name: album.Name, Source: "local-json",
+			ID: domain.LocalJSONSource, Name: album.Name, Source: domain.LocalJSONSource,
 		}, album.Name)}
 	} else {
 		entry.candidates, err = entry.planner.catalog.search(ctx, applicationService, entry.owner, album.Name, false)

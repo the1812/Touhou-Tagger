@@ -32,11 +32,11 @@ func (service *Service) ReadDump(ctx context.Context, scan domain.AlbumScan, inc
 	}
 	err := processFiles(ctx, len(files), func(index int) error {
 		audio := files[index]
-		reader, exists := service.Readers[audio.Format]
+		reader, exists := service.readers[audio.Format]
 		if !exists {
 			return fmt.Errorf("%w: no tag reader registered for %s file %q", domain.ErrUnsupportedFormat, audio.Format, audio.Path)
 		}
-		result, err := reader.Read(ctx, audio.Path, service.Config, tagio.ReadOptions{IncludeRaw: includeRaw})
+		result, err := reader.Read(ctx, audio.Path, service.config, tagio.ReadOptions{IncludeRaw: includeRaw})
 		if err != nil {
 			return fmt.Errorf("read metadata from %q: %w", audio.Path, err)
 		}
@@ -46,7 +46,7 @@ func (service *Service) ReadDump(ctx context.Context, scan domain.AlbumScan, inc
 		}
 		return nil
 	}, func(index, completed int) error {
-		return service.emit(domain.ProgressEvent{
+		return service.events.emit(domain.ProgressEvent{
 			Stage: domain.StageRead, Directory: scan.Directory, Path: files[index].Path,
 			Current: completed, Total: len(files),
 		})

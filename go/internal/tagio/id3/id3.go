@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"strings"
 	"unicode/utf16"
@@ -201,12 +200,12 @@ func (writer Writer) Write(
 	ctx context.Context,
 	path string,
 	metadata domain.Metadata,
-	config domain.MetadataConfig,
+	options tagio.WriteOptions,
 ) (resultErr error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	cover := metadata.CoverImage
+	config, cover := options.Config, options.Cover
 	tag, err := openTag(path)
 	if err != nil {
 		return fmt.Errorf("open ID3 tag %q: %w", path, err)
@@ -250,13 +249,13 @@ func (writer Writer) Write(
 			Lyrics:   metadata.Lyric,
 		})
 	}
-	if len(cover) > 0 {
+	if cover.Available() {
 		tag.AddAttachedPicture(id3v2.PictureFrame{
 			Encoding:    id3v2.EncodingISO,
-			MimeType:    http.DetectContentType(cover),
+			MimeType:    cover.MIME(),
 			PictureType: id3v2.PTFrontCover,
 			Description: "",
-			Picture:     cover,
+			Picture:     cover.Data,
 		})
 	}
 	if err := ctx.Err(); err != nil {

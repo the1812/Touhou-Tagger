@@ -41,7 +41,7 @@ func (backend *Backend) servePreview(response http.ResponseWriter, request *http
 		http.NotFound(response, request)
 		return
 	}
-	cover, contentType, err := browserCover(info.Data, info.Format)
+	cover, contentType, err := browserCover(info.Data, info.MIME())
 	if err != nil {
 		http.NotFound(response, request)
 		return
@@ -51,9 +51,9 @@ func (backend *Backend) servePreview(response http.ResponseWriter, request *http
 	http.ServeContent(response, request, "cover", time.Time{}, bytes.NewReader(cover))
 }
 
-func browserCover(data []byte, format string) ([]byte, string, error) {
-	if format != "tiff" {
-		return data, http.DetectContentType(data), nil
+func browserCover(data []byte, mime string) ([]byte, string, error) {
+	if mime != "image/tiff" {
+		return data, mime, nil
 	}
 	decoded, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {

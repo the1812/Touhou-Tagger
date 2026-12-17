@@ -41,19 +41,9 @@ func TestLocalMetadataDoesNotRequireSearchableAlbumSource(t *testing.T) {
 	storedConfig.LyricEnabled = false
 	backend := NewBackend(BackendOptions{
 		Config: storedConfig,
-		Factory: func(value domain.MetadataConfig, events application.EventSink) (*application.Service, error) {
-			return &application.Service{
-				Config: value,
-				Events: events,
-				Sources: source.Registry{
-					"local-json": localjson.Source{},
-				},
-			}, nil
-		},
-		Sources: []SourceOption{{
-			Value:          domain.DefaultMetadataSource,
-			SupportsSearch: true,
-		}},
+		Service: application.NewService(application.Dependencies{
+			Sources: source.Registry{localjson.Source{}},
+		}),
 	})
 	defer backend.Close()
 

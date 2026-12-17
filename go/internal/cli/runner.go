@@ -22,11 +22,11 @@ type Runner struct {
 	build         BuildInfo
 	options       Options
 	defaultSource string
-	service       func(domain.MetadataConfig) (*application.Service, error)
+	baseService   *application.Service
 }
 
 func (runner *Runner) prepareRun() error {
-	if err := validateOptions(runner.options); err != nil {
+	if err := runner.validateOptions(); err != nil {
 		return err
 	}
 	return config.Save(runner.options.Settings)
@@ -40,10 +40,7 @@ func (runner *Runner) runDirectories(ctx context.Context, run func(context.Conte
 		}
 		return run(ctx, directory, false)
 	}
-	service, err := runner.service(runner.options.runtime().Metadata())
-	if err != nil {
-		return err
-	}
+	service := runner.baseService.With(runner.options.runtime().Metadata(), runner.reportProgress)
 	entries, err := service.ScanBatch(ctx, runner.options.Batch, runner.options.BatchDepth)
 	if err != nil {
 		return err

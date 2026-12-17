@@ -54,11 +54,11 @@ func (service *planCoordinator) prepareAlbumPlan(
 	defaultSource string,
 	owner string,
 ) (*planSession, error) {
-	sourceName := applicationService.Config.Source
+	sourceName := applicationService.Config().Source
 	candidate := service.catalog.get(owner, sourceName, candidateID)
 	if album.Scan.MetadataPath != "" {
 		candidate = candidateToDTO(domain.AlbumCandidate{
-			ID: "local-json", Name: album.Name, Source: "local-json",
+			ID: domain.LocalJSONSource, Name: album.Name, Source: domain.LocalJSONSource,
 		}, album.Name)
 	}
 	selected := dtoToCandidate(candidate)

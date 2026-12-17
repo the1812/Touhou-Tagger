@@ -160,10 +160,7 @@ func coverStatus(path string) CoverStatus {
 		Valid:    true,
 		FileName: filepath.Base(path),
 	}
-	data, err := application.ReadLocalCover(path)
-	if err == nil {
-		err = application.InspectCover(data).Err
-	}
+	_, err := application.ReadLocalCover(path)
 	if err != nil {
 		issue := errorIssue("invalid-cover", fmt.Sprintf("本地封面无法读取或解码：%v", err))
 		result.Valid = false

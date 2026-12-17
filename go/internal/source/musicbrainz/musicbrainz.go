@@ -72,6 +72,9 @@ type release struct {
 	} `json:"media"`
 }
 
+func (*Source) ID() string   { return "music-brainz" }
+func (*Source) Name() string { return "MusicBrainz" }
+
 func New(client *http.Client) *Source {
 	api := source.NewRateLimitedHTTPClient(client, source.NewRequestLimiter(requestInterval)).
 		SetBaseURL("https://musicbrainz.org/ws/2")
@@ -91,7 +94,7 @@ func (provider *Source) SearchCandidates(ctx context.Context, query string, opti
 	candidates := make([]domain.AlbumCandidate, 0, len(result.Releases))
 	for _, item := range result.Releases {
 		candidate := domain.AlbumCandidate{
-			ID: item.ID, Name: item.Title, Source: "music-brainz", Artists: artistNames(item.ArtistCredit),
+			ID: item.ID, Name: item.Title, Source: provider.ID(), Artists: artistNames(item.ArtistCredit),
 		}
 		if options.IncludeThumbnails {
 			candidate.ThumbnailURL = "https://coverartarchive.org/release/" + url.PathEscape(item.ID) + "/front-500"

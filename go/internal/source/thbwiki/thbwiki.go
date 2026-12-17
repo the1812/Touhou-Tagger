@@ -32,6 +32,9 @@ type parseResponse struct {
 	} `json:"error"`
 }
 
+func (*Source) ID() string   { return domain.THBWikiSource }
+func (*Source) Name() string { return "THBWiki" }
+
 func New(client *http.Client, base string) (*Source, error) {
 	parsed, err := url.Parse(base)
 	if err != nil {
@@ -42,16 +45,16 @@ func New(client *http.Client, base string) (*Source, error) {
 	return instance, nil
 }
 
-func (wiki *Source) SetLyricsCache(cache *LyricsCache) {
-	wiki.lyrics.cache = cache
+func (thbWiki *Source) SetLyricsCache(cache *LyricsCache) {
+	thbWiki.lyrics.cache = cache
 }
 
-func (wiki *Source) SearchCandidates(
+func (thbWiki *Source) SearchCandidates(
 	ctx context.Context,
 	query string,
 	options source.SearchOptions,
 ) ([]domain.AlbumCandidate, error) {
-	endpoint := wiki.apiEndpoint()
+	endpoint := thbWiki.apiEndpoint()
 	parameters := endpoint.Query()
 	parameters.Set("action", "opensearch")
 	parameters.Set("format", "json")
@@ -61,7 +64,7 @@ func (wiki *Source) SearchCandidates(
 	parameters.Set("suggest", "true")
 	endpoint.RawQuery = parameters.Encode()
 	var response []json.RawMessage
-	if _, err := wiki.client.R().SetContext(ctx).SetResult(&response).
+	if _, err := thbWiki.client.R().SetContext(ctx).SetResult(&response).
 		ForceContentType("application/json").Get(endpoint.String()); err != nil {
 		return nil, fmt.Errorf("search THBWiki: %w", err)
 	}
@@ -78,23 +81,23 @@ func (wiki *Source) SearchCandidates(
 			continue
 		}
 		candidates = append(candidates, domain.AlbumCandidate{
-			ID: name, Name: name, Source: "thb-wiki",
+			ID: name, Name: name, Source: thbWiki.ID(),
 		})
 	}
 	if len(candidates) > 0 {
-		if err := wiki.loadSearchDetails(ctx, candidates, options); err != nil {
+		if err := thbWiki.loadSearchDetails(ctx, candidates, options); err != nil {
 			return nil, err
 		}
 	}
 	return candidates, nil
 }
 
-func (wiki *Source) GetMetadata(
+func (thbWiki *Source) GetMetadata(
 	ctx context.Context,
 	id string,
 	options source.FetchOptions,
 ) ([]domain.Metadata, error) {
-	endpoint := wiki.apiEndpoint()
+	endpoint := thbWiki.apiEndpoint()
 	parameters := endpoint.Query()
 	parameters.Set("action", "parse")
 	parameters.Set("format", "json")
@@ -103,7 +106,7 @@ func (wiki *Source) GetMetadata(
 	parameters.Set("prop", "text")
 	endpoint.RawQuery = parameters.Encode()
 	var response parseResponse
-	if _, err := wiki.client.R().SetContext(ctx).SetResult(&response).
+	if _, err := thbWiki.client.R().SetContext(ctx).SetResult(&response).
 		ForceContentType("application/json").Get(endpoint.String()); err != nil {
 		return nil, fmt.Errorf("fetch THBWiki album %q: %w", id, err)
 	}
@@ -113,14 +116,14 @@ func (wiki *Source) GetMetadata(
 	if response.Parse.Text == "" {
 		return nil, &domain.ParseError{Kind: domain.RemoteResponse, Err: errors.New("THBWiki parse response has no parse.text")}
 	}
-	return wiki.ParseAlbumHTML(ctx, response.Parse.Text, options)
+	return thbWiki.ParseAlbumHTML(ctx, response.Parse.Text, options)
 }
 
-func (wiki *Source) apiEndpoint() *url.URL {
-	return wiki.base.ResolveReference(&url.URL{Path: "/api.php"})
+func (thbWiki *Source) apiEndpoint() *url.URL {
+	return thbWiki.base.ResolveReference(&url.URL{Path: "/api.php"})
 }
 
-func (wiki *Source) ParseAlbumHTML(
+func (thbWiki *Source) ParseAlbumHTML(
 	ctx context.Context,
 	htmlContent string,
 	options source.FetchOptions,
@@ -153,7 +156,7 @@ func (wiki *Source) ParseAlbumHTML(
 		if image.Length() > 0 {
 			sourceURL, exists := image.Attr("src")
 			if exists && sourceURL != "" {
-				cover, err = wiki.downloadCover(ctx, sourceURL)
+				cover, err = thbWiki.downloadCover(ctx, sourceURL)
 				if err != nil {
 					return nil, err
 				}
@@ -169,7 +172,7 @@ func (wiki *Source) ParseAlbumHTML(
 			if findTrackNumberCell(row).Length() == 0 {
 				return true
 			}
-			item, err := wiki.parseTrack(ctx, row, options.Lyric)
+			item, err := thbWiki.parseTrack(ctx, row, options.Lyric)
 			if err != nil {
 				parseErr = err
 				return false
@@ -192,22 +195,22 @@ func (wiki *Source) ParseAlbumHTML(
 	return metadata, nil
 }
 
-func (wiki *Source) downloadCover(ctx context.Context, sourceURL string) ([]byte, error) {
-	parsed, err := wiki.base.Parse(sourceURL)
+func (thbWiki *Source) downloadCover(ctx context.Context, sourceURL string) ([]byte, error) {
+	parsed, err := thbWiki.base.Parse(sourceURL)
 	if err != nil {
 		return nil, fmt.Errorf("resolve THBWiki cover URL: %w", err)
 	}
 	parsed.Path = strings.Replace(parsed.Path, "/thumb/", "/", 1)
 	parsed.Path = path.Dir(parsed.Path)
-	data, err := wiki.get(ctx, parsed.String())
+	data, err := thbWiki.get(ctx, parsed.String())
 	if err != nil {
 		return nil, fmt.Errorf("download THBWiki cover: %w", err)
 	}
 	return data, nil
 }
 
-func (wiki *Source) get(ctx context.Context, endpoint string) ([]byte, error) {
-	response, err := wiki.client.R().SetContext(ctx).Get(endpoint)
+func (thbWiki *Source) get(ctx context.Context, endpoint string) ([]byte, error) {
+	response, err := thbWiki.client.R().SetContext(ctx).Get(endpoint)
 	if err != nil {
 		return nil, fmt.Errorf("request %s: %w", endpoint, err)
 	}

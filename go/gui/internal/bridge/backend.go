@@ -8,16 +8,14 @@ import (
 	"github.com/the1812/Touhou-Tagger/go/internal/application"
 	"github.com/the1812/Touhou-Tagger/go/internal/config"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
+	"github.com/the1812/Touhou-Tagger/go/internal/source"
 	wails "github.com/wailsapp/wails/v3/pkg/application"
 )
-
-type ServiceFactory func(domain.MetadataConfig, application.EventSink) (*application.Service, error)
 
 type BackendOptions struct {
 	Context context.Context
 	Config  config.StoredSettings
-	Factory ServiceFactory
-	Sources []SourceOption
+	Service *application.Service
 }
 
 type Backend struct {
@@ -34,10 +32,10 @@ type Backend struct {
 }
 
 type runtimeState struct {
-	mu      sync.RWMutex
-	config  config.StoredSettings
-	factory ServiceFactory
-	sources []SourceOption
+	mu          sync.RWMutex
+	config      config.StoredSettings
+	baseService *application.Service
+	sources     []SourceOption
 }
 
 func NewBackend(options BackendOptions) *Backend {
@@ -47,9 +45,14 @@ func NewBackend(options BackendOptions) *Backend {
 	}
 	operations := newWriteOperationManager(ctx)
 	runtime := &runtimeState{
-		config:  options.Config,
-		factory: options.Factory,
-		sources: dtoSlice(options.Sources),
+		config:      options.Config,
+		baseService: options.Service,
+	}
+	for _, provider := range options.Service.Sources() {
+		_, searchable := provider.(source.SearchableSource)
+		runtime.sources = append(runtime.sources, SourceOption{
+			Value: provider.ID(), Label: provider.Name(), SupportsSearch: searchable,
+		})
 	}
 	runtime.config.Source = searchableSourceOrDefault(runtime.config.Source, runtime.sources)
 	plans := newPlanStore()
@@ -105,30 +108,15 @@ func (backend *Backend) Close() {
 	backend.catalog.clear()
 }
 
-func (runtime *runtimeState) service(events application.EventSink) (*application.Service, error) {
-	return runtime.serviceWithConfig(runtime.getConfig().Metadata(), events)
-}
-
-func (runtime *runtimeState) serviceWithConfig(
-	config domain.MetadataConfig,
-	events application.EventSink,
-) (*application.Service, error) {
-	service, err := runtime.factory(config, events)
-	if err != nil {
-		return nil, err
-	}
-	return service, nil
-}
-
 func (runtime *runtimeState) albumService(album application.Album, sourceName string) (*application.Service, error) {
 	value := album.Options.Metadata()
 	if sourceName != "" && album.Scan.MetadataPath == "" {
 		value.Source = sourceName
 	}
-	if value.Source != "local-json" && !runtime.searchableSource(value.Source) {
+	if value.Source != domain.LocalJSONSource && !runtime.searchableSource(value.Source) {
 		return nil, fmt.Errorf("数据源 %q 不支持专辑搜索", value.Source)
 	}
-	return runtime.serviceWithConfig(value, nil)
+	return runtime.baseService.With(value, nil), nil
 }
 
 func (runtime *runtimeState) getConfig() config.StoredSettings {

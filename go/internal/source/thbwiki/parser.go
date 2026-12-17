@@ -44,7 +44,7 @@ func findTrackNumberCell(row *goquery.Selection) *goquery.Selection {
 	}).First()
 }
 
-func (wiki *Source) parseTrack(
+func (thbWiki *Source) parseTrack(
 	ctx context.Context,
 	row *goquery.Selection,
 	lyricConfig *domain.LyricConfig,
@@ -60,8 +60,8 @@ func (wiki *Source) parseTrack(
 	title := strings.TrimSpace(row.Find(".title").First().Text())
 	metadata := domain.Metadata{Title: title, TrackNumber: strconv.Itoa(number)}
 	if lyricConfig != nil {
-		if lyricURL := wiki.findLyricURL(row); lyricURL != "" {
-			lyric, language, lyricErr := wiki.lyrics.Download(ctx, lyricURL, title, *lyricConfig)
+		if lyricURL := thbWiki.findLyricURL(row); lyricURL != "" {
+			lyric, language, lyricErr := thbWiki.lyrics.Download(ctx, lyricURL, title, *lyricConfig)
 			if lyricErr != nil {
 				return domain.Metadata{}, fmt.Errorf("fetch lyrics for %q: %w", title, lyricErr)
 			}
@@ -94,7 +94,7 @@ func (wiki *Source) parseTrack(
 	return metadata, nil
 }
 
-func (wiki *Source) findLyricURL(row *goquery.Selection) string {
+func (thbWiki *Source) findLyricURL(row *goquery.Selection) string {
 	result := ""
 	row.Find("a").EachWithBreak(func(_ int, link *goquery.Selection) bool {
 		if link.HasClass("external") || link.HasClass("new") || link.ParentsFiltered(".new").Length() > 0 {
@@ -111,7 +111,7 @@ func (wiki *Source) findLyricURL(row *goquery.Selection) string {
 		if !strings.Contains(decoded, "歌词:") {
 			return true
 		}
-		resolved, err := wiki.base.Parse(href)
+		resolved, err := thbWiki.base.Parse(href)
 		if err == nil {
 			result = resolved.String()
 			return false

@@ -24,10 +24,7 @@ func (runner *Runner) dumpDirectory(ctx context.Context, directory string, batch
 		return err
 	}
 	options := album.Options
-	service, err := runner.service(options.Metadata())
-	if err != nil {
-		return err
-	}
+	service := runner.baseService.With(options.Metadata(), runner.reportProgress)
 	if batch {
 		if _, err := fmt.Fprintf(runner.errors, "[%s] 提取中\n", album.Name); err != nil {
 			return err

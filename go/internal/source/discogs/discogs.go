@@ -64,6 +64,9 @@ type release struct {
 	} `json:"images"`
 }
 
+func (*Source) ID() string   { return "discogs" }
+func (*Source) Name() string { return "Discogs" }
+
 func New(client *http.Client) *Source {
 	api := source.NewRateLimitedHTTPClient(client, source.NewRequestLimiter(requestInterval)).
 		SetBaseURL("https://api.discogs.com")
@@ -99,7 +102,7 @@ func (provider *Source) SearchCandidates(ctx context.Context, query string, opti
 		}
 		id := strconv.Itoa(item.ID)
 		candidate := domain.AlbumCandidate{
-			ID: id, Name: title, Source: "discogs", Artists: labels,
+			ID: id, Name: title, Source: provider.ID(), Artists: labels,
 		}
 		if options.IncludeThumbnails {
 			candidate.ThumbnailURL = item.CoverImage

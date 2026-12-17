@@ -19,10 +19,7 @@ func (service *BatchService) CreateBatchFromDirectories(ctx context.Context, dir
 	if source == "" {
 		source = service.runtime.getConfig().Source
 	}
-	applicationService, err := service.runtime.service(nil)
-	if err != nil {
-		return BatchPreview{}, err
-	}
+	applicationService := service.runtime.baseService.With(service.runtime.getConfig().Metadata(), nil)
 	return service.createSession(applicationService.PrepareBatchEntries(ctx, paths), "", source), nil
 }
 
@@ -34,10 +31,7 @@ func (service *BatchService) AddBatchDirectories(ctx context.Context, batchID st
 	if err != nil {
 		return BatchPreview{}, err
 	}
-	applicationService, err := service.runtime.service(nil)
-	if err != nil {
-		return BatchPreview{}, err
-	}
+	applicationService := service.runtime.baseService.With(service.runtime.getConfig().Metadata(), nil)
 	for _, scan := range applicationService.PrepareBatchEntries(ctx, paths) {
 		session.entries = append(session.entries, newBatchEntry(scan, session.source, session.id, service.planner))
 	}

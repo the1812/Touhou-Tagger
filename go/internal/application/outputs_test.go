@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/config"
+	"github.com/the1812/Touhou-Tagger/go/internal/coverimage"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 	"github.com/the1812/Touhou-Tagger/go/internal/tagio"
 )
@@ -81,16 +82,16 @@ func TestPlanExecuteUpdatesExistingLRC(t *testing.T) {
 	}
 	writer := &recordingWriter{}
 	service := Service{
-		Config:  domain.MetadataConfig{Lyric: &lyric},
-		Writers: tagio.Writers{domain.FormatMP3: writer},
+		config:  domain.MetadataConfig{Lyric: &lyric},
+		writers: tagio.Writers{domain.FormatMP3: writer},
 	}
 	for _, lyric := range []string{"first update", "second update"} {
 		metadata[0].Lyric = lyric
-		plan, err := service.CreatePlan(context.Background(), scan, metadata, PlanOptions{Candidate: domain.AlbumCandidate{Source: "local-json"}})
+		plan, err := service.buildPlan(context.Background(), scan, metadata, PlanOptions{Candidate: domain.AlbumCandidate{Source: "local-json"}})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := plan.Execute(context.Background(), service.Events); err != nil {
+		if _, err := plan.Execute(context.Background(), service.events); err != nil {
 			t.Fatal(err)
 		}
 		actual, err := os.ReadFile(LRCPath(audioPath))
@@ -111,11 +112,11 @@ func TestPlanExecuteOverwritesCoverCreatedAfterPreview(t *testing.T) {
 	audio := filepath.Join(directory, "01 Song.mp3")
 	writeTestFile(t, audio, "audio")
 	path := filepath.Join(directory, "cover.jpg")
-	service := Service{Writers: tagio.Writers{domain.FormatMP3: &recordingWriter{}}}
+	service := Service{writers: tagio.Writers{domain.FormatMP3: &recordingWriter{}}}
 	scan := domain.AlbumScan{Directory: directory, AudioFiles: []domain.AudioFile{{Path: audio, Format: domain.FormatMP3}}}
-	plan, err := service.CreatePlan(t.Context(), scan, []domain.Metadata{{Title: "Song"}}, PlanOptions{
+	plan, err := service.buildPlan(t.Context(), scan, []domain.Metadata{{Title: "Song"}}, PlanOptions{
 		Candidate: domain.AlbumCandidate{Source: "local-json"},
-		Cover:     &CoverOutput{Path: path, Data: []byte("new cover")},
+		CoverPath: path, Cover: coverimage.Info{Data: []byte("new cover")},
 	})
 	if err != nil {
 		t.Fatal(err)

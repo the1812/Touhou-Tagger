@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/config"
 )
@@ -29,17 +30,25 @@ func (options Options) runtime() config.RuntimeOptions {
 	return run
 }
 
-func validateOptions(options Options) error {
+func (runner *Runner) searchableSourceIDs() []string {
+	providers := runner.baseService.Sources().ListSearchableSources()
+	ids := make([]string, len(providers))
+	for index, provider := range providers {
+		ids[index] = provider.ID()
+	}
+	return ids
+}
+
+func (runner *Runner) validateOptions() error {
+	options := runner.options
 	if options.BatchDepth < 1 {
 		return fmt.Errorf("batch depth must be at least 1")
 	}
 	if err := config.ValidateSettings(options.Settings); err != nil {
 		return err
 	}
-	switch options.Settings.Source {
-	case "thb-wiki", "doujin-meta", "music-brainz", "discogs":
-		return nil
-	default:
+	if !slices.Contains(runner.searchableSourceIDs(), options.Settings.Source) {
 		return fmt.Errorf("unsupported metadata source %q", options.Settings.Source)
 	}
+	return nil
 }

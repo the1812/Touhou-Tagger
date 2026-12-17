@@ -4,10 +4,11 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"slices"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/config"
+	"github.com/the1812/Touhou-Tagger/go/internal/coverimage"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
+	"github.com/the1812/Touhou-Tagger/go/internal/tagio"
 )
 
 type ExecutionResult struct {
@@ -31,15 +32,15 @@ func (plan *Plan) Execute(ctx context.Context, events EventSink) (ExecutionResul
 	if err := plan.tag(ctx, &result, events); err != nil {
 		return result, err
 	}
-	if cover := plan.options.Cover; cover != nil {
-		if err := os.WriteFile(cover.Path, cover.Data, 0o644); err != nil {
-			return result, fmt.Errorf("write cover %q: %w", cover.Path, err)
+	if path := plan.options.CoverPath; path != "" {
+		if err := os.WriteFile(path, plan.options.Cover.Data, 0o644); err != nil {
+			return result, fmt.Errorf("write cover %q: %w", path, err)
 		}
-		result.CoverPath = cover.Path
+		result.CoverPath = path
 		result.CoversSaved = 1
 	}
 	candidate := plan.options.Candidate
-	if candidate.Source != "local-json" {
+	if candidate.Source != domain.LocalJSONSource {
 		hint := ""
 		if candidate.Name != "" && candidate.Name != plan.options.DefaultAlbumName {
 			hint = candidate.Name
@@ -60,18 +61,23 @@ func (plan *Plan) Execute(ctx context.Context, events EventSink) (ExecutionResul
 }
 
 func (plan *Plan) tag(ctx context.Context, result *ExecutionResult, events EventSink) error {
-	items := slices.Clone(plan.preview.Items)
+	items := plan.preview.Items
 	if len(items) == 0 {
 		return fmt.Errorf("write plan for %q is empty", plan.preview.Directory)
+	}
+	cover, err := plan.prepareCover(ctx, events)
+	if err != nil {
+		return err
 	}
 	for _, item := range items {
 		if _, exists := plan.writers[item.Format]; !exists {
 			return fmt.Errorf("%w: no tag writer registered for %s file %q", domain.ErrUnsupportedFormat, item.Format, item.SourcePath)
 		}
+		if item.Format == domain.FormatFLAC && cover.Available() && !cover.IsJPEGOrPNG() {
+			return fmt.Errorf("FLAC cover must be JPEG or PNG, got %s", cover.Format)
+		}
 	}
-	if err := plan.prepareCover(ctx, items, events); err != nil {
-		return err
-	}
+	options := tagio.WriteOptions{Config: plan.config, Cover: cover}
 	if err := events.emit(domain.ProgressEvent{
 		Stage: domain.StageRename, Directory: plan.preview.Directory, Total: len(items),
 	}); err != nil {
@@ -94,9 +100,9 @@ func (plan *Plan) tag(ctx context.Context, result *ExecutionResult, events Event
 	}
 	written := make([]bool, len(items))
 	lyrics := make([]bool, len(items))
-	err := processFiles(ctx, len(items), func(index int) error {
+	err = processFiles(ctx, len(items), func(index int) error {
 		item := items[index]
-		if err := plan.writers[item.Format].Write(ctx, item.TargetPath, item.Metadata, plan.config); err != nil {
+		if err := plan.writers[item.Format].Write(ctx, item.TargetPath, item.Metadata, options); err != nil {
 			return fmt.Errorf("write metadata to %q: %w", item.TargetPath, err)
 		}
 		written[index] = true
@@ -124,25 +130,27 @@ func (plan *Plan) tag(ctx context.Context, result *ExecutionResult, events Event
 	return err
 }
 
-func (plan *Plan) prepareCover(ctx context.Context, items []domain.PlanItem, events EventSink) error {
+func (plan *Plan) prepareCover(ctx context.Context, events EventSink) (coverimage.Info, error) {
+	cover := plan.options.Cover
 	if !plan.preview.CompressCover {
-		return nil
+		return cover, nil
 	}
 	if plan.coverProcessor == nil {
-		return fmt.Errorf("cover exceeds compression threshold but image codec is unavailable")
+		return cover, fmt.Errorf("cover exceeds compression threshold but image codec is unavailable")
 	}
 	directory := plan.preview.Directory
 	if err := events.emit(domain.ProgressEvent{Stage: domain.StageCompress, Directory: directory, Path: directory}); err != nil {
-		return err
+		return cover, err
 	}
-	cover, err := plan.coverProcessor.Compress(ctx, items[0].Metadata.CoverImage, domain.CoverOptions{MaxDimension: plan.config.CoverCompressResolution})
+	data, err := plan.coverProcessor.Compress(ctx, cover.Data, domain.CoverOptions{MaxDimension: plan.config.CoverCompressResolution})
 	if err != nil {
-		return fmt.Errorf("compress cover for %q: %w", directory, err)
+		return cover, fmt.Errorf("compress cover for %q: %w", directory, err)
 	}
-	for index := range items {
-		items[index].Metadata.CoverImage = cover
+	cover = coverimage.Inspect(data)
+	if cover.Err != nil {
+		return cover, cover.Err
 	}
-	return ctx.Err()
+	return cover, ctx.Err()
 }
 
 func (events EventSink) emit(event domain.ProgressEvent) error {

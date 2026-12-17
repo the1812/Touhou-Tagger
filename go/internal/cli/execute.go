@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/the1812/Touhou-Tagger/go/internal/application"
 	"github.com/the1812/Touhou-Tagger/go/internal/bootstrap"
-	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 	"github.com/the1812/Touhou-Tagger/go/internal/imagecodec"
 )
 
@@ -23,11 +21,9 @@ func Execute(ctx context.Context, args []string, build BuildInfo) error {
 		return errors.Join(err, codec.Close(context.WithoutCancel(ctx)))
 	}
 	runner := &Runner{
-		terminal: terminal{input: bufio.NewReader(os.Stdin), output: os.Stdout, errors: os.Stderr},
-		build:    build,
-	}
-	runner.service = func(metadata domain.MetadataConfig) (*application.Service, error) {
-		return baseService.With(metadata, runner.reportProgress), nil
+		terminal:    terminal{input: bufio.NewReader(os.Stdin), output: os.Stdout, errors: os.Stderr},
+		build:       build,
+		baseService: baseService,
 	}
 	command, err := runner.command(ctx)
 	if err != nil {

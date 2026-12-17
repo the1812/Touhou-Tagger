@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/the1812/Touhou-Tagger/go/gui/internal/bridge"
+	"github.com/the1812/Touhou-Tagger/go/internal/bootstrap"
 	"github.com/the1812/Touhou-Tagger/go/internal/config"
 	"github.com/the1812/Touhou-Tagger/go/internal/imagecodec"
 	wails "github.com/wailsapp/wails/v3/pkg/application"
@@ -31,15 +32,14 @@ func main() {
 	if err != nil {
 		log.Fatalf("initialize image pipeline: %v", err)
 	}
-	factory, sources, err := runtimeOptions(codec)
+	baseService, err := bootstrap.NewService(bootstrap.Options{CoverProcessor: codec})
 	if err != nil {
 		log.Fatalf("initialize metadata services: %v", err)
 	}
 	backend := bridge.NewBackend(bridge.BackendOptions{
 		Context: context.Background(),
 		Config:  storedConfig,
-		Factory: factory,
-		Sources: sources,
+		Service: baseService,
 	})
 	staticAssets := wails.AssetFileServerFS(assets)
 	savedWindowState, err := loadWindowState()

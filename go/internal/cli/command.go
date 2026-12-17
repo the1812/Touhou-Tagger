@@ -86,7 +86,8 @@ func (runner *Runner) bindFlags(command *cobra.Command) {
 	flags.StringVar(&runner.options.Settings.CommentLanguage, "comment-language", runner.options.Settings.CommentLanguage, "自定义 ID3 Tag 注释的语言 (ISO-639-2)")
 	flags.Float64Var(&runner.options.Settings.CoverCompressSize, "cover-compress-size", runner.options.Settings.CoverCompressSize, "封面达到指定的大小 (MB) 时, 自动进行压缩 (只影响嵌入文件的封面)")
 	flags.IntVar(&runner.options.Settings.CoverCompressResolution, "cover-compress-resolution", runner.options.Settings.CoverCompressResolution, "压缩封面时的最大边长, 超过时会进行缩放")
-	flags.StringVarP(&runner.options.Settings.Source, "source", "s", runner.options.Settings.Source, "设置数据源")
+	flags.StringVarP(&runner.options.Settings.Source, "source", "s", runner.options.Settings.Source,
+		"设置数据源（"+strings.Join(runner.searchableSourceIDs(), ", ")+"）")
 	flags.BoolVarP(&runner.options.Lyric, "lyric", "l", false, "是否启用歌词写入 (会增加运行时间)")
 	flags.StringVar((*string)(&runner.options.Settings.Lyric.Type), "lyric-type", string(runner.options.Settings.Lyric.Type), "歌词类型, 可以选择原文/译文/混合模式")
 	flags.StringVar((*string)(&runner.options.Settings.Lyric.Output), "lyric-output", string(runner.options.Settings.Lyric.Output), "歌词输出方式, 可以选择写入歌曲元数据或者保存为 lrc 文件")

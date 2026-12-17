@@ -2,23 +2,19 @@ package application
 
 import (
 	"context"
-	"maps"
 	"slices"
 
+	"github.com/the1812/Touhou-Tagger/go/internal/coverimage"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 	"github.com/the1812/Touhou-Tagger/go/internal/tagio"
 )
-
-type CoverOutput struct {
-	Path string
-	Data []byte
-}
 
 type PlanOptions struct {
 	Candidate        domain.AlbumCandidate
 	DefaultAlbumName string
 	DefaultSource    string
-	Cover            *CoverOutput
+	Cover            coverimage.Info
+	CoverPath        string
 }
 
 type PlanPreview struct {
@@ -39,22 +35,11 @@ type Plan struct {
 	coverProcessor tagio.CoverProcessor
 }
 
-func (service *Service) CreatePlan(
-	ctx context.Context,
-	scan domain.AlbumScan,
-	metadata []domain.Metadata,
-	options PlanOptions,
-) (*Plan, error) {
-	return service.buildPlan(ctx, scan, metadata, options, nil, true)
-}
-
 func (service *Service) buildPlan(
 	ctx context.Context,
 	scan domain.AlbumScan,
 	metadata []domain.Metadata,
 	options PlanOptions,
-	coverErr error,
-	emit bool,
 ) (*Plan, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -67,41 +52,26 @@ func (service *Service) buildPlan(
 	if err != nil {
 		return nil, err
 	}
-	value := service.Config
-	if value.Lyric != nil {
-		lyric := *value.Lyric
-		value.Lyric = &lyric
-	}
-	if len(preview.Items) > 0 && value.CoverCompressSize > 0 {
-		preview.CompressCover = float64(len(preview.Items[0].Metadata.CoverImage)) > value.CoverCompressSize*1024*1024
-	}
+	value := service.config
+	preview.CompressCover = value.CoverCompressSize > 0 && float64(len(options.Cover.Data)) > value.CoverCompressSize*1024*1024
 	preview.Outputs = lyricOutputs(preview, value)
 	preview.LRCFiles = len(preview.Outputs)
-	if options.Cover != nil {
-		cover := *options.Cover
-		options.Cover = &cover
+	if options.CoverPath != "" {
 		preview.Outputs = append(preview.Outputs, PlanOutput{
 			Kind:      OutputCover,
-			Path:      cover.Path,
+			Path:      options.CoverPath,
 			ItemIndex: -1,
-			Replace:   scan.CoverPath != "" && pathKey(cover.Path) == pathKey(scan.CoverPath),
+			Replace:   scan.CoverPath != "" && pathKey(options.CoverPath) == pathKey(scan.CoverPath),
 		})
 	}
 	preview.Issues = PlanIssues{
-		CoverError: coverErr,
+		CoverError: options.Cover.Err,
 		Conflicts:  InspectPlanOutputs(preview.Outputs),
 		Tracks:     inspectTracks(tracks, len(scan.AudioFiles)),
 	}
-	if emit {
-		if err := service.emit(domain.ProgressEvent{
-			Stage: domain.StagePlan, Directory: scan.Directory, Total: len(preview.Items),
-		}); err != nil {
-			return nil, err
-		}
-	}
 	return &Plan{
 		preview: preview, options: options, config: value,
-		writers: maps.Clone(service.Writers), coverProcessor: service.CoverProcessor,
+		writers: service.writers, coverProcessor: service.coverProcessor,
 	}, nil
 }
 

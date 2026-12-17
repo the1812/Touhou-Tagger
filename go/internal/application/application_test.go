@@ -25,7 +25,7 @@ func (writer *recordingWriter) Write(
 	ctx context.Context,
 	path string,
 	metadata domain.Metadata,
-	_ domain.MetadataConfig,
+	_ tagio.WriteOptions,
 ) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -65,15 +65,15 @@ func TestPlanExecuteSupportsFilenameSwaps(t *testing.T) {
 	metadata[0].Lyric = "first lyric"
 	writer := &recordingWriter{}
 	service := Service{
-		Config:  domain.MetadataConfig{Lyric: &lyric},
-		Writers: tagio.Writers{domain.FormatMP3: writer},
+		config:  domain.MetadataConfig{Lyric: &lyric},
+		writers: tagio.Writers{domain.FormatMP3: writer},
 	}
-	plan, err := service.CreatePlan(context.Background(), scan, metadata, PlanOptions{Candidate: domain.AlbumCandidate{Source: "local-json"}})
+	plan, err := service.buildPlan(context.Background(), scan, metadata, PlanOptions{Candidate: domain.AlbumCandidate{Source: "local-json"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := plan.Execute(context.Background(), service.Events); err != nil {
+	if _, err := plan.Execute(context.Background(), service.events); err != nil {
 		t.Fatal(err)
 	}
 	assertFileContent(t, second, "first:A")
@@ -121,10 +121,10 @@ func TestPlanExecuteKeepsCompletedWritesOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := Service{
-		Config:  domain.DefaultMetadataConfig(),
-		Writers: tagio.Writers{domain.FormatMP3: &recordingWriter{failAt: 2}},
+		config:  domain.DefaultMetadataConfig(),
+		writers: tagio.Writers{domain.FormatMP3: &recordingWriter{failAt: 2}},
 	}
-	plan, err := service.CreatePlan(context.Background(), scan, []domain.Metadata{
+	plan, err := service.buildPlan(context.Background(), scan, []domain.Metadata{
 		{Title: "Changed One", Artists: []string{}, TrackNumber: "1", DiscNumber: "1"},
 		{Title: "Changed Two", Artists: []string{}, TrackNumber: "2", DiscNumber: "1"},
 	}, PlanOptions{Candidate: domain.AlbumCandidate{Source: "local-json"}})
@@ -133,7 +133,7 @@ func TestPlanExecuteKeepsCompletedWritesOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := plan.Execute(context.Background(), service.Events)
+	result, err := plan.Execute(context.Background(), service.events)
 	if err == nil || !result.PathsUpdated || result.Written != 1 {
 		t.Fatalf("PlanExecute() = %#v, %v", result, err)
 	}
@@ -166,16 +166,16 @@ func TestPlanExecuteReplacesTargetCreatedAtRenameStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := Service{
-		Config:  domain.DefaultMetadataConfig(),
-		Writers: tagio.Writers{domain.FormatMP3: &recordingWriter{}},
-		Events: func(event domain.ProgressEvent) error {
+		config:  domain.DefaultMetadataConfig(),
+		writers: tagio.Writers{domain.FormatMP3: &recordingWriter{}},
+		events: func(event domain.ProgressEvent) error {
 			if event.Stage != domain.StageRename {
 				return nil
 			}
 			return os.WriteFile(target, []byte("external target"), 0o644)
 		},
 	}
-	plan, err := service.CreatePlan(context.Background(), scan, []domain.Metadata{{
+	plan, err := service.buildPlan(context.Background(), scan, []domain.Metadata{{
 		Title:       "New",
 		Artists:     []string{},
 		TrackNumber: "1",
@@ -186,7 +186,7 @@ func TestPlanExecuteReplacesTargetCreatedAtRenameStage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	result, err := plan.Execute(context.Background(), service.Events)
+	result, err := plan.Execute(context.Background(), service.events)
 	if err != nil || result.Written != 1 {
 		t.Fatalf("PlanExecute() = %#v, %v", result, err)
 	}
@@ -227,10 +227,10 @@ func TestPlanExecuteAppliesCaseOnlyFilenameChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := Service{
-		Config:  domain.DefaultMetadataConfig(),
-		Writers: tagio.Writers{domain.FormatMP3: &recordingWriter{}},
+		config:  domain.DefaultMetadataConfig(),
+		writers: tagio.Writers{domain.FormatMP3: &recordingWriter{}},
 	}
-	plan, err := service.CreatePlan(context.Background(), scan, []domain.Metadata{
+	plan, err := service.buildPlan(context.Background(), scan, []domain.Metadata{
 		{Title: "Song", Artists: []string{}, TrackNumber: "1", DiscNumber: "1"},
 	}, PlanOptions{Candidate: domain.AlbumCandidate{Source: "local-json"}})
 
@@ -238,7 +238,7 @@ func TestPlanExecuteAppliesCaseOnlyFilenameChanges(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := plan.Execute(context.Background(), service.Events); err != nil {
+	if _, err := plan.Execute(context.Background(), service.events); err != nil {
 		t.Fatal(err)
 	}
 	entries, err := os.ReadDir(directory)
@@ -262,11 +262,11 @@ func TestCreatePlanValidatesTrackCountAndConflicts(t *testing.T) {
 		t.Fatal(err)
 	}
 	service := Service{}
-	if _, err := service.CreatePlan(context.Background(), scan, nil, PlanOptions{}); err == nil || !strings.Contains(err.Error(), "track count mismatch") {
+	if _, err := service.buildPlan(context.Background(), scan, nil, PlanOptions{}); err == nil || !strings.Contains(err.Error(), "track count mismatch") {
 		t.Fatalf("unexpected track-count result: %v", err)
 	}
 	writeTestFile(t, filepath.Join(directory, "01 Existing.mp3"), "occupied")
-	if _, err := service.CreatePlan(context.Background(), scan, []domain.Metadata{
+	if _, err := service.buildPlan(context.Background(), scan, []domain.Metadata{
 		{Title: "Existing", Artists: []string{}, TrackNumber: "1", DiscNumber: "1"},
 	}, PlanOptions{}); err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("unexpected conflict result: %v", err)

@@ -1,7 +1,11 @@
 package domain
 
-const DefaultMetadataSeparator = " / "
-const DefaultMetadataSource = "thb-wiki"
+const (
+	DefaultMetadataSeparator = " / "
+	THBWikiSource            = "thb-wiki"
+	DefaultMetadataSource    = THBWikiSource
+	LocalJSONSource          = "local-json"
+)
 
 type LyricType string
 
@@ -39,6 +43,14 @@ type MetadataOptions struct {
 type MetadataConfig struct {
 	MetadataOptions
 	Lyric *LyricConfig
+}
+
+func (config MetadataConfig) Clone() MetadataConfig {
+	if config.Lyric != nil {
+		lyric := *config.Lyric
+		config.Lyric = &lyric
+	}
+	return config
 }
 
 func DefaultMetadataConfig() MetadataConfig {

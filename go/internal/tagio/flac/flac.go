@@ -2,13 +2,10 @@ package flac
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"image"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -134,12 +131,12 @@ func (writer Writer) Write(
 	ctx context.Context,
 	path string,
 	metadata domain.Metadata,
-	config domain.MetadataConfig,
+	options tagio.WriteOptions,
 ) (resultErr error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	cover := metadata.CoverImage
+	config, cover := options.Config, options.Cover
 	target, err := os.OpenFile(path, os.O_RDWR, 0)
 	if err != nil {
 		return err
@@ -208,24 +205,15 @@ func (writer Writer) Write(
 	}
 	commentBlock := comments.Marshal()
 	newMeta = append(newMeta, &commentBlock)
-	if len(cover) > 0 {
-		mime := http.DetectContentType(cover)
+	if cover.Available() {
 		depth := uint32(24)
-		switch mime {
-		case "image/jpeg":
-		case "image/png":
+		if cover.Format == "png" {
 			depth = 32
-		default:
-			return fmt.Errorf("create FLAC cover %q: %w", path, flacpicture.ErrorUnsupportedMIME)
-		}
-		dimensions, _, err := image.DecodeConfig(bytes.NewReader(cover))
-		if err != nil {
-			return fmt.Errorf("read FLAC cover dimensions %q: %w", path, err)
 		}
 		picture := flacpicture.MetadataBlockPicture{
 			PictureType: flacpicture.PictureTypeFrontCover,
-			Description: metadata.Album, MIME: mime, ImageData: cover,
-			Width: uint32(dimensions.Width), Height: uint32(dimensions.Height), ColorDepth: depth,
+			Description: metadata.Album, MIME: cover.MIME(), ImageData: cover.Data,
+			Width: uint32(cover.Width), Height: uint32(cover.Height), ColorDepth: depth,
 		}
 		pictureBlock := picture.Marshal()
 		newMeta = append(newMeta, &pictureBlock)
