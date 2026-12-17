@@ -1,4 +1,11 @@
-import { Download, FileAudio, FolderOpen, Image as ImageIcon } from '@lucide/vue'
+import {
+  Download,
+  ExternalLink,
+  FileAudio,
+  FolderOpen,
+  Image as ImageIcon,
+  RefreshCw,
+} from '@lucide/vue'
 import Button from 'primevue/button'
 import { defineComponent } from 'vue'
 
@@ -52,16 +59,40 @@ export const DumpPage = defineComponent({
                       {summary.directory}
                     </TruncatedText>
                   </div>
-                  <Button
-                    label={t('common.changeDirectory')}
-                    severity="secondary"
-                    outlined
-                    loading={Boolean(dump.activity)}
-                    disabled={!dump.canChangeDirectory}
-                    onClick={() => void dump.selectDirectory()}
-                  >
-                    {{ icon: () => <FolderOpen /> }}
-                  </Button>
+                  <div class="flex items-center gap-4.5">
+                    <div class="flex items-center gap-1">
+                      <Button
+                        v-tooltip={t('common.revealDirectory')}
+                        severity="secondary"
+                        text
+                        rounded
+                        onClick={() => void dump.reveal()}
+                      >
+                        {{ icon: () => <ExternalLink /> }}
+                      </Button>
+                      <Button
+                        v-tooltip={t('tagging.rescan')}
+                        severity="secondary"
+                        text
+                        rounded
+                        loading={dump.activity === 'scanning'}
+                        disabled={!dump.canChangeDirectory}
+                        onClick={() => void dump.scan(summary.directory)}
+                      >
+                        {{ icon: () => <RefreshCw /> }}
+                      </Button>
+                    </div>
+                    <Button
+                      label={t('common.changeDirectory')}
+                      severity="secondary"
+                      outlined
+                      loading={dump.activity === 'selecting'}
+                      disabled={!dump.canChangeDirectory}
+                      onClick={() => void dump.selectDirectory()}
+                    >
+                      {{ icon: () => <FolderOpen /> }}
+                    </Button>
+                  </div>
                 </div>
                 <div class="mt-3 -mx-1.5 -mb-1.5 flex w-max max-w-full items-center">
                   <StatusIcon
@@ -74,7 +105,11 @@ export const DumpPage = defineComponent({
                       flac: summary.flacCount,
                     })}
                   />
-                  <StatusIcon icon={ImageIcon} active tooltip={t('dump.coverHint')} />
+                  <StatusIcon
+                    icon={ImageIcon}
+                    active={summary.audioCount > 0}
+                    tooltip={t('dump.coverHint')}
+                  />
                 </div>
                 {summary.audioCount === 0 && <Message severity="warn">{t('dump.noAudio')}</Message>}
               </div>

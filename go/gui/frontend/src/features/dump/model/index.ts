@@ -50,6 +50,16 @@ export const useDumpStore = defineStore('dump', () => {
       activity.value = undefined
     }
   }
+  const reveal = async () => {
+    if (!summary.value) {
+      return
+    }
+    try {
+      await (await getApi()).revealDirectory(summary.value.directory)
+    } catch (error) {
+      notifications.error(t('notifications.revealDirectoryFailed'), error)
+    }
+  }
   const extract = async (directory: string, saveAs: boolean) => {
     if (!canExtract.value) {
       return
@@ -76,6 +86,7 @@ export const useDumpStore = defineStore('dump', () => {
     canExtract,
     scan,
     selectDirectory,
+    reveal,
     extract,
   }
 })
