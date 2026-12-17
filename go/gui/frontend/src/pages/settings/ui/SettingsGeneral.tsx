@@ -86,7 +86,7 @@ export const SettingsGeneral = defineComponent({
                 inputId="settings-retryCount"
                 useGrouping={false}
                 v-model={currentDraft.retry}
-                min={1}
+                min={0}
                 max={10}
                 showButtons
                 size="small"

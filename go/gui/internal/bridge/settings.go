@@ -64,8 +64,8 @@ func (service *SettingsService) validate(value config.StoredSettings) error {
 	if value.Timeout < 1 || value.Timeout > 300 {
 		return fmt.Errorf("请求超时必须在 1 到 300 秒之间")
 	}
-	if value.Retry < 1 || value.Retry > 10 {
-		return fmt.Errorf("重试次数必须在 1 到 10 次之间")
+	if value.Retry < 0 || value.Retry > 10 {
+		return fmt.Errorf("重试次数必须在 0 到 10 之间")
 	}
 	if value.Lyric.MaxCacheSize < 1 || value.Lyric.MaxCacheSize > 10000 {
 		return fmt.Errorf("歌词缓存数量必须在 1 到 10000 之间")

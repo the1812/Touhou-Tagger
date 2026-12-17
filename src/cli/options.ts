@@ -107,12 +107,12 @@ export const createCliOptionsParser = (argv = hideBin(process.argv)) => {
     .option('timeout', {
       type: 'number',
       default: stored?.timeout ?? 30,
-      description: '指定一次运行的超时时间',
+      description: '单次 HTTP 请求的超时时间（秒）',
     })
     .option('retry', {
       type: 'number',
       default: stored?.retry ?? 3,
-      description: '指定超时后自动重试的最大次数',
+      description: 'HTTP 请求失败后的重试次数（0 表示不重试）',
     })
     .option('interactive', {
       alias: 'i',
@@ -125,21 +125,26 @@ export const createCliOptionsParser = (argv = hideBin(process.argv)) => {
 export const readCliOptions = () => createCliOptionsParser().parseSync()
 export type CliOptions = ReturnType<typeof readCliOptions>
 
-export const metadataFromOptions = (options: CliOptions) => ({
-  lyric: {
-    type: options.lyricType,
-    output: options.lyricOutput,
-    time: options.lyricTime,
-    translationSeparator: options.translationSeparator,
-    maxCacheSize: options.lyricCacheSize,
-  },
-  commentLanguage: options.commentLanguage,
-  coverCompressSize: options.coverCompressSize,
-  coverCompressResolution: options.coverCompressResolution,
-  separator: options.separator,
-  timeout: options.timeout,
-  retry: options.retry,
-})
+export const metadataFromOptions = (options: CliOptions) => {
+  if (!Number.isSafeInteger(options.retry) || options.retry < 0) {
+    throw new Error('重试次数必须是非负整数')
+  }
+  return {
+    lyric: {
+      type: options.lyricType,
+      output: options.lyricOutput,
+      time: options.lyricTime,
+      translationSeparator: options.translationSeparator,
+      maxCacheSize: options.lyricCacheSize,
+    },
+    commentLanguage: options.commentLanguage,
+    coverCompressSize: options.coverCompressSize,
+    coverCompressResolution: options.coverCompressResolution,
+    separator: options.separator,
+    timeout: options.timeout,
+    retry: options.retry,
+  }
+}
 
 export const settingsFromOptions = (options: CliOptions): StoredSettings => {
   const metadata = metadataFromOptions(options)

@@ -41,7 +41,7 @@ export const createHttpGet = (baseURL?: string, interval = 0) => {
     options: Pick<AxiosRequestConfig, 'params' | 'responseType' | 'validateStatus'> = {},
   ) => {
     const { timeout = 0, retry = 0, userAgent = defaultUserAgent } = config ?? {}
-    const attempts = Math.max(1, retry)
+    const attempts = retry + 1
     for (let attempt = 1; ; attempt++) {
       if (interval > 0) {
         ready = ready.then(waitForSlot)

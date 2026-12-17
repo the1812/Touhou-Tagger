@@ -15,7 +15,7 @@ export const validateSettings = (
   if (value.timeout < 1 || value.timeout > 300) {
     next['timeout'] = t('validation.requestTimeoutRange')
   }
-  if (value.retry < 1 || value.retry > 10) {
+  if (!Number.isInteger(value.retry) || value.retry < 0 || value.retry > 10) {
     next['retry'] = t('validation.retryCountRange')
   }
   if (value.coverCompressSize < 0) {

@@ -106,7 +106,7 @@
   "validation": {
     "separatorRequired": "分隔符不能为空。",
     "requestTimeoutRange": "请求超时必须在 1 到 300 秒之间。",
-    "retryCountRange": "重试次数必须在 1 到 10 之间。",
+    "retryCountRange": "重试次数必须在 0 到 10 之间。",
     "coverThresholdNonNegative": "封面压缩阈值不能为负数。",
     "coverMaxEdgeNonNegative": "封面最大边长不能为负数。",
     "mixedLyricSeparatorRequired": "混合歌词分隔符不能为空。",
@@ -142,7 +142,7 @@
     "requestTimeout": "请求超时（秒）",
     "requestTimeoutHelp": "单次网络请求允许等待的最长时间。",
     "retryCount": "重试次数",
-    "retryCountHelp": "网络请求超时后自动重试的最大次数。",
+    "retryCountHelp": "网络请求失败后最多重试的次数。设为 0 时只发送首次请求。",
     "cover": "封面",
     "coverThreshold": "压缩阈值（KB）",
     "coverThresholdHelp": "封面超过此大小时自动压缩，设为 0 时不启用封面压缩。",

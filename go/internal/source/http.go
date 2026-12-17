@@ -113,12 +113,9 @@ type requestTransport struct {
 func (transport *requestTransport) RoundTrip(request *http.Request) (*http.Response, error) {
 	parentCtx := request.Context()
 	policy := RequestPolicyFromContext(parentCtx)
-	attempts := policy.Retry
-	if attempts < 1 {
-		attempts = 1
-	}
-	if request.Method != http.MethodGet && request.Method != http.MethodHead {
-		attempts = 1
+	attempts := 1
+	if request.Method == http.MethodGet || request.Method == http.MethodHead {
+		attempts += policy.Retry
 	}
 	var lastErr error
 	for attempt := 1; attempt <= attempts; attempt++ {

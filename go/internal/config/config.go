@@ -180,7 +180,7 @@ func applyDefaults(value *StoredSettings) {
 	if value.Timeout <= 0 {
 		value.Timeout = defaults.Timeout
 	}
-	if value.Retry <= 0 {
+	if value.Retry < 0 {
 		value.Retry = defaults.Retry
 	}
 	if value.Lyric.Type == "" {
@@ -210,8 +210,8 @@ func ValidateSettings(value StoredSettings) error {
 	if value.Timeout <= 0 {
 		return fmt.Errorf("timeout must be positive")
 	}
-	if value.Retry <= 0 {
-		return fmt.Errorf("retry must be positive")
+	if value.Retry < 0 {
+		return fmt.Errorf("retry must not be negative")
 	}
 	if value.Lyric.Type != domain.LyricOriginal &&
 		value.Lyric.Type != domain.LyricTranslated &&

@@ -95,8 +95,8 @@ func (runner *Runner) bindFlags(command *cobra.Command) {
 	flags.StringVar(&runner.options.Settings.Lyric.TranslationSeparator, "translation-separator", runner.options.Settings.Lyric.TranslationSeparator, "指定混合歌词模式下, 使用的分隔符")
 	flags.BoolVar(&runner.options.Settings.Lyric.Time, "lyric-time", runner.options.Settings.Lyric.Time, "是否启用歌词时轴")
 	flags.StringVar(&runner.options.Settings.Separator, "separator", runner.options.Settings.Separator, "指定 mp3 元数据的分隔符")
-	flags.IntVar(&runner.options.Settings.Timeout, "timeout", runner.options.Settings.Timeout, "指定一次运行的超时时间")
-	flags.IntVar(&runner.options.Settings.Retry, "retry", runner.options.Settings.Retry, "指定超时后自动重试的最大次数")
+	flags.IntVar(&runner.options.Settings.Timeout, "timeout", runner.options.Settings.Timeout, "单次 HTTP 请求的超时时间（秒）")
+	flags.IntVar(&runner.options.Settings.Retry, "retry", runner.options.Settings.Retry, "HTTP 请求失败后的重试次数（0 表示不重试）")
 	flags.BoolVarP(&runner.options.Interactive, "interactive", "i", runner.options.Interactive, "是否允许交互")
 	flags.BoolVar(&runner.options.NoInteractive, "no-interactive", false, "禁用终端交互")
 }
