@@ -149,6 +149,7 @@ func (e *Engine) Compress(
 	inputWidth := rgba.Bounds().Dx()
 	inputHeight := rgba.Bounds().Dy()
 	outputWidth, outputHeight := targetDimensions(inputWidth, inputHeight, options.MaxDimension)
+	resized := outputWidth != inputWidth || outputHeight != inputHeight
 
 	output, runErr, broken := callCodec(
 		ctx,
@@ -162,7 +163,7 @@ func (e *Engine) Compress(
 		qualityForSize(len(data)),
 	)
 	if runErr == nil {
-		if len(output) >= len(data) {
+		if !resized && len(output) >= len(data) {
 			output = data
 		}
 		e.storeCover(digest, options.MaxDimension, output)

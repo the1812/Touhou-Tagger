@@ -29,7 +29,7 @@ export const compressImage = async (buffer: Buffer | CompressedBuffer, resolutio
         if (!resolution) {
           return undefined
         }
-        if (info.width > resolution) {
+        if (info.width > resolution && info.width >= info.height) {
           return {
             width: resolution,
           }
@@ -57,7 +57,7 @@ export const compressImage = async (buffer: Buffer | CompressedBuffer, resolutio
         },
       })
       const resultBuffer = Buffer.from(result.mozjpeg.binary) as CompressedBuffer
-      return resultBuffer.length < buffer.length ? resultBuffer : buffer
+      return resize || resultBuffer.length < buffer.length ? resultBuffer : buffer
     })()
   }
   return cached[CompressedData]
@@ -68,6 +68,16 @@ export const compressImageByConfig = async (
 ) => {
   if (config.coverCompressSize > 0 && buffer.length > config.coverCompressSize * 1024 * 1024) {
     return compressImage(buffer, config.coverCompressResolution)
+  }
+  if (config.coverCompressResolution > 0) {
+    const { default: imageInfo } = await import('imageinfo')
+    const info = imageInfo(buffer)
+    if (
+      (info.width && info.width > config.coverCompressResolution) ||
+      (info.height && info.height > config.coverCompressResolution)
+    ) {
+      return compressImage(buffer, config.coverCompressResolution)
+    }
   }
   return buffer
 }

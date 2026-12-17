@@ -53,7 +53,7 @@ func (service *Service) buildPlan(
 		return nil, err
 	}
 	value := service.config
-	preview.CompressCover = value.CoverCompressSize > 0 && float64(len(options.Cover.Data)) > value.CoverCompressSize*1024*1024
+	preview.CompressCover = shouldCompressCover(options.Cover, value)
 	preview.Outputs = lyricOutputs(preview, value)
 	preview.LRCFiles = len(preview.Outputs)
 	if options.CoverPath != "" {
@@ -84,4 +84,15 @@ func (plan *Plan) Preview() PlanPreview {
 	preview.Outputs = slices.Clone(preview.Outputs)
 	preview.Issues = preview.Issues.clone()
 	return preview
+}
+
+func shouldCompressCover(cover coverimage.Info, value domain.MetadataConfig) bool {
+	if !cover.Available() {
+		return false
+	}
+	if value.CoverCompressSize > 0 && float64(len(cover.Data)) > value.CoverCompressSize*1024*1024 {
+		return true
+	}
+	return value.CoverCompressResolution > 0 &&
+		(cover.Width > value.CoverCompressResolution || cover.Height > value.CoverCompressResolution)
 }
