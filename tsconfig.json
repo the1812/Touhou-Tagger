@@ -17,6 +17,6 @@
     "declarationDir": "./dist/",
     "outDir": "./dist/"
   },
-  "include": ["src/core/index.ts", "src/cli/index.ts"],
+  "include": ["src/**/*.ts"],
   "exclude": ["dist/", "node_modules/", "test-files/", "patches/"]
 }
