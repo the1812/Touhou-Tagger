@@ -25,6 +25,10 @@ export const useSettingsStore = defineStore('settings', () => {
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   const saveQueued = ref(false)
 
+  const searchableSources = computed(
+    () => capabilities.value?.sources.filter(option => option.supportsSearch) ?? [],
+  )
+
   const dirty = computed(() => !settingsEqual(saved.value, draft.value))
   const errors = computed(() => validateSettings(draft.value, capabilities.value))
   const valid = computed(() => Object.keys(errors.value).length === 0)
@@ -161,6 +165,7 @@ export const useSettingsStore = defineStore('settings', () => {
     saved,
     draft,
     capabilities,
+    searchableSources,
     loading,
     saving,
     dirty,

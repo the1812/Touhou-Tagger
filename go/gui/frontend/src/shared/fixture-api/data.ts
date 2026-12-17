@@ -12,7 +12,7 @@ import type {
   WorkspaceSummary,
 } from '../api/types'
 import { LyricOutput, LyricType } from '../api/types'
-import { metadataSources } from '../config'
+import { showSearchCover } from '../config'
 import { sourceLabel, t } from '../i18n'
 
 type AlbumFixture = typeof singleDiscFixture
@@ -91,7 +91,7 @@ for (const source of ['music-brainz', 'discogs']) {
     candidates.push({
       ...fixtureCandidate(singleDiscFixture, id, false),
       source,
-      thumbnailUrl: metadataSources[source]?.supportsSearchCover ? coverUrl : undefined,
+      thumbnailUrl: showSearchCover(source) ? coverUrl : undefined,
     })
     fixtureByCandidate.set(id, singleDiscFixture)
   }

@@ -2,7 +2,7 @@ import type { TooltipOptions } from 'primevue/tooltip'
 import { computed, defineComponent, withDirectives, type PropType } from 'vue'
 
 import type { AlbumCandidate } from '../api'
-import { metadataSources } from '../config'
+import { showSearchCover } from '../config'
 import { t } from '../i18n'
 import { Tooltip } from '../lib/tooltip'
 import { coverPlaceholderHTML } from './CoverPlaceholder'
@@ -15,7 +15,7 @@ export const CandidateOption = defineComponent({
   },
   setup(props) {
     const tooltip = computed<TooltipOptions>(() => {
-      if (!metadataSources[props.candidate.source]?.supportsSearchCover) {
+      if (!showSearchCover(props.candidate.source)) {
         return { disabled: true }
       }
       if (!props.candidate.thumbnailUrl) {

@@ -2,7 +2,7 @@ import { storeToRefs } from 'pinia'
 import InputNumber from 'primevue/inputnumber'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
-import { computed, defineComponent } from 'vue'
+import { defineComponent } from 'vue'
 
 import { useSettingsStore } from '../../../entities/session'
 import { t } from '../../../shared/i18n'
@@ -11,10 +11,7 @@ import { FieldLabel, FormField, FormSection, SourceSelect, SourceWarning } from 
 export const SettingsGeneral = defineComponent({
   name: 'SettingsGeneral',
   setup() {
-    const { draft, capabilities, errors } = storeToRefs(useSettingsStore())
-    const searchableSources = computed(() =>
-      capabilities.value?.sources.filter(option => option.supportsSearch),
-    )
+    const { draft, capabilities, searchableSources, errors } = storeToRefs(useSettingsStore())
     return () => {
       const currentDraft = draft.value
       if (!currentDraft) {

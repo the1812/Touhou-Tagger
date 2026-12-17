@@ -1,1 +1,1 @@
-export { metadataSources, type MetadataSourceCapabilities } from './sources'
+export { showSearchCover } from './sources'

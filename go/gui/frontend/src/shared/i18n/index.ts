@@ -25,4 +25,7 @@ const sourceKeys: Record<string, string> = {
   none: 'data.noCover',
 }
 
-export const sourceLabel = (source: string) => (sourceKeys[source] ? t(sourceKeys[source]) : source)
+export const sourceLabel = (source: string, options?: { value: string; label: string }[]) =>
+  sourceKeys[source]
+    ? t(sourceKeys[source])
+    : (options?.find(option => option.value === source)?.label ?? source)

@@ -4,6 +4,7 @@ import Button from 'primevue/button'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { defineComponent } from 'vue'
 
+import { useSettingsStore } from '../../../entities/session'
 import { useWorkspaceStore } from '../../../features/workspace'
 import type { PlanItemPreview } from '../../../shared/api'
 import { issueText } from '../../../shared/api'
@@ -19,6 +20,7 @@ import { TrackMetadataDialog } from './TrackMetadataDialog'
 export const TaggingPlanStep = defineComponent({
   name: 'TaggingPlanStep',
   setup() {
+    const settings = useSettingsStore()
     const workspace = useWorkspaceStore()
     const { plan, summary, stalePlan, isBusy } = storeToRefs(workspace)
     const editor = usePlanEditor(workspace)
@@ -83,7 +85,7 @@ export const TaggingPlanStep = defineComponent({
                 </div>
                 <div class="metadata-row">
                   <div class="font-medium text-color">{t('tagging.plan.source')}</div>
-                  {sourceLabel(currentPlan.source)}
+                  {sourceLabel(currentPlan.source, settings.capabilities?.sources)}
                 </div>
               </div>
             </div>

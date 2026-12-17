@@ -7,8 +7,8 @@ import { computed, defineComponent } from 'vue'
 
 import { useSettingsStore } from '../../../entities/session'
 import { useWorkspaceStore } from '../../../features/workspace'
-import { metadataSources } from '../../../shared/config'
-import { sourceLabel, t } from '../../../shared/i18n'
+import { showSearchCover } from '../../../shared/config'
+import { t } from '../../../shared/i18n'
 import {
   CandidateCover,
   PageActionBar,
@@ -36,13 +36,7 @@ export const TaggingSearchStep = defineComponent({
       canSearch,
       canPrepare,
     } = storeToRefs(workspace)
-    const sourceOptions = computed(
-      () =>
-        settings.capabilities?.sources.filter(option => option.supportsSearch) ?? [
-          { value: 'thb-wiki', label: sourceLabel('thb-wiki'), supportsSearch: true },
-        ],
-    )
-    const showCover = computed(() => metadataSources[source.value]?.supportsSearchCover ?? false)
+    const showCover = computed(() => showSearchCover(source.value))
 
     return () => {
       const currentSummary = summary.value
@@ -68,7 +62,7 @@ export const TaggingSearchStep = defineComponent({
               <SourceSelect
                 modelValue={source.value}
                 {...{ 'onUpdate:modelValue': workspace.changeSource }}
-                options={sourceOptions.value}
+                options={settings.searchableSources}
                 disabled={isBusy.value}
               />
               <InputText

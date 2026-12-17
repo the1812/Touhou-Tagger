@@ -11,7 +11,7 @@ import doujinMetaIcon from './assets/sources/doujin-meta.svg'
 import musicBrainzIcon from './assets/sources/musicbrainz.svg'
 import thbWikiIcon from './assets/sources/thb-wiki.png'
 
-const sourceIcons: Record<string, string> = {
+const sourceIcons: Partial<Record<string, string>> = {
   'thb-wiki': thbWikiIcon,
   'doujin-meta': doujinMetaIcon,
   'music-brainz': musicBrainzIcon,
@@ -37,15 +37,17 @@ export const SourceSelect = defineComponent({
           {value === 'local-json' ? (
             <FileJson class="size-4 shrink-0" />
           ) : (
-            <Image
-              src={sourceIcons[value]}
-              pt={{ image: { alt: '' } }}
-              class={['size-4 shrink-0', value === 'doujin-meta' ? 'dark:hidden' : '']}
-              imageClass={[
-                'block size-full object-contain',
-                value === 'discogs' ? 'dark:invert' : '',
-              ].join(' ')}
-            />
+            sourceIcons[value] && (
+              <Image
+                src={sourceIcons[value]}
+                pt={{ image: { alt: '' } }}
+                class={['size-4 shrink-0', value === 'doujin-meta' ? 'dark:hidden' : '']}
+                imageClass={[
+                  'block size-full object-contain',
+                  value === 'discogs' ? 'dark:invert' : '',
+                ].join(' ')}
+              />
+            )
           )}
           {value === 'doujin-meta' && (
             <Image
@@ -69,7 +71,7 @@ export const SourceSelect = defineComponent({
         {...{ 'onUpdate:modelValue': (value: string) => emit('update:modelValue', value) }}
       >
         {{
-          value: () => renderSource(props.modelValue, sourceLabel(props.modelValue)),
+          value: () => renderSource(props.modelValue, sourceLabel(props.modelValue, props.options)),
           option: ({ option }: { option: SourceOption }) =>
             renderSource(option.value, option.label),
         }}
