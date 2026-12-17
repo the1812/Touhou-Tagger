@@ -1,13 +1,7 @@
 #!/usr/bin/env node
 import { log, setDebug } from '../core/debug.js'
 import { saveConfigFile } from './config-file.js'
-import {
-  createCliOptionsParser,
-  getLyricConfig,
-  getMetadataConfig,
-  setCliOptions,
-  type CliOptions,
-} from './options.js'
+import { createCliOptionsParser, settingsFromOptions, type CliOptions } from './options.js'
 
 const applyOptions = (options: CliOptions) => {
   if (options.debug) {
@@ -15,25 +9,21 @@ const applyOptions = (options: CliOptions) => {
   }
   setDebug(options.debug)
 
-  const metadataConfig = getMetadataConfig(options)
-  const lyricConfig = getLyricConfig(options)
-
   log(options)
-  log(metadataConfig)
-  saveConfigFile({ ...metadataConfig, lyric: lyricConfig })
+  saveConfigFile(settingsFromOptions(options))
 }
 
 const parser = createCliOptionsParser()
   .middleware(argv => {
-    applyOptions(setCliOptions(Object.freeze({ ...argv }) as CliOptions))
-  }, true)
-  .command(['tag', '*'], '为音乐文件写入元数据', {}, async () => {
-    const { runTagger } = await import('./run-tagger.js')
-    await runTagger()
+    applyOptions(argv as CliOptions)
   })
-  .command('dump', '从音乐文件提取元数据', {}, async () => {
+  .command(['tag', '*'], '为音乐文件写入元数据', {}, async argv => {
+    const { runTagger } = await import('./run-tagger.js')
+    await runTagger(argv as CliOptions)
+  })
+  .command('dump', '从音乐文件提取元数据', {}, async argv => {
     const { dump } = await import('./run-dumper.js')
-    await dump()
+    await dump(argv as CliOptions)
   })
 
 await parser.parseAsync()

@@ -4,24 +4,19 @@ import { join } from 'path'
 import type { Options as OraOptions, Ora } from 'ora'
 
 import { log } from '../core/debug.js'
-import { getDefaultAlbumName } from './default-album-name.js'
+import { resolveAlbum, type RuntimeOptions } from './album-options.js'
 import { asyncFlatMap } from './helper.js'
+import { readCliOptions, type CliOptions } from './options.js'
 
-const readFolder = async (
-  folder: string,
-  depth: number,
-): Promise<{ name: string; path: string }[]> => {
+const readFolder = async (folder: string, depth: number): Promise<string[]> => {
   const currentSubFolders = (await readdir(folder, { withFileTypes: true }))
     .filter(dir => dir.isDirectory())
-    .map(dir => ({
-      name: dir.name,
-      path: join(folder, dir.name),
-    }))
+    .map(dir => join(folder, dir.name))
   if (depth <= 1) {
     return currentSubFolders
   }
   const allSubFolders = await asyncFlatMap(currentSubFolders, subFolder =>
-    readFolder(join(folder, subFolder.name), depth - 1),
+    readFolder(subFolder, depth - 1),
   )
   return allSubFolders
 }
@@ -30,12 +25,8 @@ const createBatchRun = async (config: {
   folder: string
   depth: number
   oraOptions: OraOptions
-  onProcess: (context: {
-    currentAlbum: string
-    workingDir: string
-    spinner: Ora
-    index: number
-  }) => Promise<void>
+  cli: CliOptions
+  onProcess: (options: RuntimeOptions, spinner: Ora) => Promise<void>
 }) => {
   const { folder, depth, oraOptions, onProcess } = config
   const albums = await readFolder(folder, depth)
@@ -43,16 +34,11 @@ const createBatchRun = async (config: {
   const { default: ora } = await import('ora')
   for (let index = 0; index < albumCount; index++) {
     try {
-      const album = await getDefaultAlbumName(albums[index].name)
+      const options = await resolveAlbum(albums[index], config.cli)
       const spinner = ora(oraOptions).start()
-      spinner.prefixText = `[${album}] (${String(index + 1)}/${String(albumCount)})`
+      spinner.prefixText = `[${options.albumName}] (${String(index + 1)}/${String(albumCount)})`
       log(`start processing album #${String(index + 1)}`)
-      await onProcess({
-        currentAlbum: album,
-        workingDir: albums[index].path,
-        spinner,
-        index,
-      })
+      await onProcess(options, spinner)
       log(`processed album #${String(index + 1)}`)
     } catch (error) {
       log('batch error:', (error as Error).message)
@@ -61,11 +47,12 @@ const createBatchRun = async (config: {
   }
 }
 
-export const runBatchTagger = async (folder: string, depth: number) => {
+export const runBatchTagger = async (folder: string, depth: number, cli = readCliOptions()) => {
   const { CliTagger } = await import('./tagger.js')
   await createBatchRun({
     folder,
     depth,
+    cli,
     oraOptions: {
       text: '搜索中',
       spinner: {
@@ -73,18 +60,17 @@ export const runBatchTagger = async (folder: string, depth: number) => {
         frames: ['.  ', '.. ', '...'],
       },
     },
-    onProcess: async ({ currentAlbum, workingDir, spinner }) => {
-      const tagger = new CliTagger(spinner)
-      tagger.workingDir = workingDir
-      await tagger.run(currentAlbum)
+    onProcess: async (options, spinner) => {
+      await new CliTagger(spinner, options).run(options.albumName)
     },
   })
 }
-export const runBatchDump = async (folder: string, depth: number) => {
+export const runBatchDump = async (folder: string, depth: number, cli = readCliOptions()) => {
   const { CliDumper } = await import('./dumper.js')
   await createBatchRun({
     folder,
     depth,
+    cli,
     oraOptions: {
       text: '提取中',
       spinner: {
@@ -92,10 +78,8 @@ export const runBatchDump = async (folder: string, depth: number) => {
         frames: ['.  ', '.. ', '...'],
       },
     },
-    onProcess: async ({ workingDir, spinner }) => {
-      const tagger = new CliDumper()
-      tagger.workingDir = workingDir
-      await tagger.run()
+    onProcess: async (options, spinner) => {
+      await new CliDumper(options).run()
       spinner.stop()
     },
   })

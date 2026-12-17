@@ -1,39 +1,24 @@
-import type { Ora } from 'ora'
-
 import { readline } from '../core/readline.js'
-import { getDefaultAlbumName } from './default-album-name.js'
-import { getCliOptions } from './options.js'
+import { resolveAlbum } from './album-options.js'
+import type { CliOptions } from './options.js'
 
-export const runTagger = async () => {
-  let spinner: Ora | undefined
-  const cliOptions = getCliOptions()
-  const start = async (album: string) => {
-    const { default: ora } = await import('ora')
-    if (!spinner) {
-      spinner = ora({
-        text: '搜索中',
-        spinner: {
-          interval: 500,
-          frames: ['.  ', '.. ', '...'],
-        },
-      }).start()
-    }
-    const { CliTagger } = await import('./tagger.js')
-    const tagger = new CliTagger(spinner)
-    await tagger.run(album)
-  }
-
-  const defaultAlbumName = await getDefaultAlbumName()
-  if (cliOptions.batch) {
+export const runTagger = async (cli: CliOptions) => {
+  if (cli.batch) {
     const { runBatchTagger } = await import('./batch.js')
-    await runBatchTagger(cliOptions.batch, cliOptions.batchDepth)
-  } else if (!cliOptions.interactive) {
-    await start(defaultAlbumName)
-  } else {
-    const album = await readline(`请输入专辑名称(${defaultAlbumName}): `)
-    if (album === undefined) {
-      return
-    }
-    await start(album || defaultAlbumName)
+    return runBatchTagger(cli.batch, cli.batchDepth, cli)
   }
+  const options = await resolveAlbum(process.cwd(), cli)
+  const album = options.interactive
+    ? await readline(`请输入专辑名称(${options.albumName}): `)
+    : options.albumName
+  if (album === undefined) {
+    return
+  }
+  const { default: ora } = await import('ora')
+  const spinner = ora({
+    text: '搜索中',
+    spinner: { interval: 500, frames: ['.  ', '.. ', '...'] },
+  }).start()
+  const { CliTagger } = await import('./tagger.js')
+  await new CliTagger(spinner, options).run(album || options.albumName)
 }

@@ -3,7 +3,7 @@ import { FlacTagMap, writeFlacTags } from 'flac-tagger'
 import { Metadata } from '../../metadata/metadata.js'
 import { MetadataWriter } from '../metadata-writer.js'
 
-const getVorbisComments = (metadata: Metadata): FlacTagMap => {
+const getVorbisComments = (metadata: Metadata, embedLyrics: boolean): FlacTagMap => {
   const tagMap: FlacTagMap = {
     artist: metadata.artists,
     title: metadata.title,
@@ -20,7 +20,7 @@ const getVorbisComments = (metadata: Metadata): FlacTagMap => {
   if (metadata.comments) {
     tagMap.comment = metadata.comments
   }
-  if (metadata.lyric) {
+  if (embedLyrics && metadata.lyric) {
     tagMap.lyrics = metadata.lyric
   }
   if (metadata.lyricists) {
@@ -54,7 +54,7 @@ export class FlacWriter extends MetadataWriter {
     })()
     await writeFlacTags(
       {
-        tagMap: getVorbisComments(metadata),
+        tagMap: getVorbisComments(metadata, this.config.lyric?.output !== 'lrc'),
         picture: coverBuffer
           ? {
               description: metadata.album,

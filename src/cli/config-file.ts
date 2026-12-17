@@ -1,17 +1,14 @@
-import {
-  closeSync,
-  existsSync,
-  ftruncateSync,
-  mkdirSync,
-  openSync,
-  readFileSync,
-  writeFileSync,
-  writeSync,
-} from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { dirname, join } from 'path'
 
-import { MetadataConfig } from '../core/core-config.js'
+import type { LyricConfig, MetadataConfig } from '../core/core-config.js'
+
+export interface StoredSettings extends Omit<MetadataConfig, 'lyric' | 'userAgent'> {
+  source: string
+  lyricEnabled: boolean
+  lyric: LyricConfig
+}
 
 export const legacyFilePath = join(homedir(), '.thtag.json')
 export const filePath = (() => {
@@ -37,20 +34,9 @@ export const loadConfigFile = () => {
   if (!existsSync(configPath)) {
     return null
   }
-  return JSON.parse(readFileSync(configPath, { encoding: 'utf8' })) as MetadataConfig
+  return JSON.parse(readFileSync(configPath, { encoding: 'utf8' })) as Partial<StoredSettings>
 }
-export const saveConfigFile = (config: MetadataConfig) => {
-  const content = JSON.stringify(config, undefined, 2)
+export const saveConfigFile = (settings: StoredSettings) => {
   mkdirSync(dirname(filePath), { recursive: true })
-  if (!existsSync(filePath)) {
-    writeFileSync(filePath, content)
-    return
-  }
-  const fd = openSync(filePath, 'r+')
-  try {
-    ftruncateSync(fd, 0)
-    writeSync(fd, content)
-  } finally {
-    closeSync(fd)
-  }
+  writeFileSync(filePath, JSON.stringify(settings, undefined, 2))
 }

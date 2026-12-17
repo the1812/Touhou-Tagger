@@ -1,8 +1,8 @@
 import { log } from '../core/debug.js'
 import { Metadata } from '../core/index.js'
 import { simplifyMetadataInfo } from '../core/metadata/normalize/normalize.js'
-import { CliCommandBase } from './command-base.js'
-import { getMetadataConfig } from './options.js'
+import type { RuntimeOptions } from './album-options.js'
+import { scanAlbum } from './scan-album.js'
 
 const handleBufferStringify = (key: string, value: unknown) => {
   const buffer = value as { type?: string; data?: number[] } | null
@@ -11,7 +11,7 @@ const handleBufferStringify = (key: string, value: unknown) => {
   }
   return value
 }
-const dumpCover = async (metadatas: Metadata[]) => {
+const dumpCover = async (directory: string, metadatas: Metadata[]) => {
   const { writeFileSync } = await import('fs')
   const { resolve } = await import('path')
   const metadata = metadatas.find(m => m.coverImage)
@@ -24,31 +24,20 @@ const dumpCover = async (metadatas: Metadata[]) => {
   if (!type) {
     return
   }
-  const coverFilename = resolve(process.cwd(), `cover.${type.ext}`)
+  const coverFilename = resolve(directory, `cover.${type.ext}`)
   log('cover file', coverFilename)
   writeFileSync(coverFilename, cover)
 }
 
-export class CliDumper extends CliCommandBase {
+export class CliDumper {
+  constructor(private options: RuntimeOptions) {}
+
   async run() {
-    await this.loadAlbumOptions()
-    const { glob } = await import('glob')
+    const { workingDir } = this.options
     const { extname, resolve } = await import('path')
     const { writeFileSync, readFileSync } = await import('fs')
     const { readerMappings } = await import('../core/reader/reader-mappings.js')
-    const globTypes = Object.keys(readerMappings)
-      .map(readerType => readerType.replace(/^\./, ''))
-      .join('|')
-    const files = (
-      await glob([`./*.@(${globTypes})`, `./Disc */*.@(${globTypes})`], {
-        posix: true,
-        cwd: this.workingDir,
-        nocase: true,
-        dot: true,
-        nodir: true,
-      })
-    ).sort()
-    log({ globTypes })
+    const { audioFiles: files } = await scanAlbum(workingDir, readerMappings)
     log(files)
     if (files.length === 0) {
       console.log('没有找到能够提取的音乐文件')
@@ -58,8 +47,8 @@ export class CliDumper extends CliCommandBase {
       files.map(async file => {
         const type = extname(file).toLowerCase()
         const reader = readerMappings[type]
-        reader.config = getMetadataConfig(this.options)
-        const buffer = readFileSync(resolve(this.workingDir, file))
+        reader.config = this.options.metadata
+        const buffer = readFileSync(file)
         const rawTag = await reader.readRaw(buffer)
         const metadata = await reader.read(rawTag)
         return {
@@ -75,7 +64,7 @@ export class CliDumper extends CliCommandBase {
       metadatas,
     })
     writeFileSync(
-      resolve(this.workingDir, 'metadata.json'),
+      resolve(workingDir, 'metadata.json'),
       JSON.stringify(
         metadatas.map(({ coverImage, ...restParts }) => {
           return restParts
@@ -86,12 +75,12 @@ export class CliDumper extends CliCommandBase {
     )
     if (this.options.debug) {
       writeFileSync(
-        resolve(this.workingDir, 'metadata.debug.json'),
+        resolve(workingDir, 'metadata.debug.json'),
         JSON.stringify(rawTags, handleBufferStringify, 2),
       )
     }
     if (this.options.cover) {
-      await dumpCover(metadatas)
+      await dumpCover(workingDir, metadatas)
     }
   }
 }

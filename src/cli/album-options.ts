@@ -2,38 +2,78 @@ import { existsSync } from 'fs'
 import { readFile, unlink, writeFile } from 'fs/promises'
 import { resolve } from 'path'
 
-import { type CliOptions } from './options.js'
+import type { MetadataConfig } from '../core/core-config.js'
+import { getDefaultAlbumName } from './default-album-name.js'
+import { defaultSource, metadataFromOptions, type CliOptions } from './options.js'
 
-export interface AlbumOptions extends Partial<CliOptions> {
-  defaultAlbumHint?: string
+export type AlbumOverrides = Partial<
+  Pick<
+    CliOptions,
+    | 'source'
+    | 'interactive'
+    | 'cover'
+    | 'lyric'
+    | 'lyricType'
+    | 'lyricOutput'
+    | 'lyricTime'
+    | 'lyricCacheSize'
+    | 'translationSeparator'
+    | 'commentLanguage'
+    | 'coverCompressSize'
+    | 'coverCompressResolution'
+    | 'separator'
+    | 'timeout'
+    | 'retry'
+  >
+> & { defaultAlbumHint?: string }
+
+export interface RuntimeOptions {
+  workingDir: string
+  albumName: string
+  source: string
+  defaultSource: string
+  metadata: MetadataConfig
+  interactive: boolean
+  cover: boolean
+  batch: boolean
+  debug: boolean
 }
 
 const AlbumOptionsFileName = 'thtag.json'
-export const getAlbumOptions = async (
-  workingDir: string,
-  baseOptions: Partial<AlbumOptions> = {},
-): Promise<AlbumOptions> => {
-  const albumOptionsPath = resolve(workingDir, AlbumOptionsFileName)
-  if (!existsSync(albumOptionsPath)) {
-    return baseOptions
+const loadOverrides = async (workingDir: string): Promise<AlbumOverrides> => {
+  const path = resolve(workingDir, AlbumOptionsFileName)
+  if (!existsSync(path)) {
+    return {}
   }
-  try {
-    const albumOptions = JSON.parse(
-      await readFile(albumOptionsPath, { encoding: 'utf-8' }),
-    ) as AlbumOptions
-    return {
-      ...baseOptions,
-      ...albumOptions,
-    }
-  } catch {
-    return baseOptions
+  return JSON.parse(await readFile(path, 'utf8')) as AlbumOverrides
+}
+
+export const resolveAlbum = async (
+  workingDir: string,
+  cli: CliOptions,
+): Promise<RuntimeOptions> => {
+  const album = await loadOverrides(workingDir)
+  const options = { ...cli, ...album }
+  const metadata = metadataFromOptions(options)
+  return {
+    workingDir,
+    albumName: album.defaultAlbumHint || getDefaultAlbumName(workingDir),
+    source: options.source,
+    defaultSource,
+    metadata: { ...metadata, lyric: options.lyric ? metadata.lyric : undefined },
+    cover: options.cover,
+    interactive: cli.interactive && options.interactive,
+    batch: Boolean(cli.batch),
+    debug: cli.debug,
   }
 }
-export const setAlbumOptions = async (workingDir: string, options: Partial<AlbumOptions>) => {
+
+export const setAlbumOptions = async (
+  workingDir: string,
+  options: Pick<AlbumOverrides, 'source' | 'defaultAlbumHint'>,
+) => {
   const albumOptionsPath = resolve(workingDir, AlbumOptionsFileName)
-  const albumOptions = existsSync(albumOptionsPath)
-    ? (JSON.parse(await readFile(albumOptionsPath, { encoding: 'utf-8' })) as AlbumOptions)
-    : {}
+  const albumOptions = await loadOverrides(workingDir)
   const updated = { ...albumOptions, ...options }
   if (options.source === undefined) {
     delete updated.source

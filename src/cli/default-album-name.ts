@@ -1,8 +1,5 @@
 import { basename, resolve } from 'path'
 
-import { log } from '../core/debug.js'
-import { getAlbumOptions } from './album-options.js'
-
 interface SpecialFormat {
   regex: RegExp
   resolve: (match: RegExpMatchArray) => string
@@ -21,12 +18,7 @@ const specialFormats: SpecialFormat[] = [
     resolve: match => match[1],
   },
 ]
-export const getDefaultAlbumName = async (workingDir: string = process.cwd()) => {
-  const albumOptions = await getAlbumOptions(workingDir)
-  if (albumOptions.defaultAlbumHint) {
-    log('defaultAlbumHint:', albumOptions.defaultAlbumHint)
-    return albumOptions.defaultAlbumHint
-  }
+export const getDefaultAlbumName = (workingDir: string) => {
   const currentFolder = basename(resolve(workingDir))
   for (const format of specialFormats) {
     const match = currentFolder.match(format.regex)

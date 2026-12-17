@@ -1,53 +1,30 @@
-import { readFile, readdir } from 'fs/promises'
-import { resolve as resolvePath } from 'path'
+import { readFile } from 'fs/promises'
 
 import { Ora } from 'ora'
 
-import { MetadataConfig } from '../core/core-config.js'
 import { log } from '../core/debug.js'
 import { Metadata } from '../core/index.js'
 import type { AlbumCandidate } from '../core/metadata/metadata-source.js'
 import { readline } from '../core/readline.js'
-import { setAlbumOptions } from './album-options.js'
-import { CliCommandBase } from './command-base.js'
-import { getDefaultAlbumName } from './default-album-name.js'
-import { DefaultMetadataSource, getMetadataConfig } from './options.js'
+import { setAlbumOptions, type RuntimeOptions } from './album-options.js'
+import { readLocalCover, scanAlbum } from './scan-album.js'
 import { createFiles, writeMetadataToFile } from './tagger-files.js'
 
 const TimeoutError = new Error('timeout')
-export class CliTagger extends CliCommandBase {
-  metadataConfig: MetadataConfig
-  constructor(public spinner: Ora) {
-    super()
-    this.metadataConfig = getMetadataConfig(this.options)
-  }
-  async getLocalCover() {
-    const localCoverFiles = (await readdir(this.workingDir, { withFileTypes: true }))
-      .filter(f => f.isFile() && f.name.match(/^cover\.(jpg|jpeg|jpe|tif|tiff|bmp|png)$/))
-      .map(f => f.name)
-    if (localCoverFiles.length === 0) {
-      return undefined
-    }
-    const [coverFile] = localCoverFiles
-    const buffer = await readFile(resolvePath(this.workingDir, coverFile))
-    return buffer
-  }
-  async getLocalJson() {
-    const localMetadataFiles = (await readdir(this.workingDir, { withFileTypes: true }))
-      .filter(f => f.isFile() && f.name.match(/^metadata\.jsonc?$/))
-      .map(f => f.name)
-    if (localMetadataFiles.length === 0) {
-      return undefined
-    }
-    const [localMetadata] = localMetadataFiles
-    const json = await readFile(resolvePath(this.workingDir, localMetadata), { encoding: 'utf8' })
-    log('localJson get')
+export class CliTagger {
+  constructor(
+    public spinner: Ora,
+    private options: RuntimeOptions,
+  ) {}
+
+  async getLocalJson(path: string, cover?: Buffer) {
+    const json = await readFile(path, 'utf8')
     log(json)
     const { expandMetadataInfo: normalize } =
       await import('../core/metadata/normalize/normalize.js')
     return normalize({
       metadatas: JSON.parse(json) as Metadata[],
-      cover: await this.getLocalCover(),
+      cover,
     })
   }
   async downloadMetadata(albumId: string, cover?: Buffer) {
@@ -56,19 +33,19 @@ export class CliTagger extends CliCommandBase {
     if (!metadataSource) {
       throw new Error(`未找到与'${this.options.source}'相关联的数据源.`)
     }
-    metadataSource.config = this.metadataConfig
+    metadataSource.config = this.options.metadata
     return metadataSource.getMetadataById(albumId, { cover })
   }
   async withRetry<T>(action: () => Promise<T>) {
     let retryCount = 0
-    while (retryCount < this.options.retry) {
+    while (retryCount < this.options.metadata.retry) {
       try {
         let timeout: ReturnType<typeof setTimeout> | undefined
         try {
           return await Promise.race([
             action(),
             new Promise<T>((resolve, reject) => {
-              timeout = setTimeout(() => reject(TimeoutError), this.options.timeout * 1000)
+              timeout = setTimeout(() => reject(TimeoutError), this.options.metadata.timeout * 1000)
             }),
           ])
         } finally {
@@ -78,7 +55,7 @@ export class CliTagger extends CliCommandBase {
         retryCount += 1
         const reason = (() => {
           if (error === TimeoutError) {
-            return `操作超时(${String(this.options.timeout)}秒)`
+            return `操作超时(${String(this.options.metadata.timeout)}秒)`
           }
           if (!error) {
             return '发生未知错误'
@@ -89,7 +66,7 @@ export class CliTagger extends CliCommandBase {
           return typeof error === 'string' ? error : JSON.stringify(error)
         })()
         log('\nretry get error', retryCount, reason)
-        if (error === TimeoutError && retryCount < this.options.retry) {
+        if (error === TimeoutError && retryCount < this.options.metadata.retry) {
           this.spinner.fail(`${reason}, 进行第${String(retryCount)}次重试...`)
         } else {
           throw new Error(reason)
@@ -98,29 +75,33 @@ export class CliTagger extends CliCommandBase {
     }
     throw new Error('发生未知错误')
   }
-  async fetchMetadata(candidate: AlbumCandidate) {
+  async fetchMetadata(
+    candidate: AlbumCandidate,
+    audioFiles: string[],
+    cover?: Buffer,
+    localJson?: Metadata[],
+  ) {
     const album = candidate.name
     return this.withRetry(async () => {
       const { batch } = this.options
       this.spinner.start(batch ? '下载专辑信息中' : `下载专辑信息中: ${album}`)
-      const localCover = await this.getLocalCover()
-      const localJson = await this.getLocalJson()
-      const metadata = localJson || (await this.downloadMetadata(candidate.id, localCover))
+      const metadata = localJson ?? (await this.downloadMetadata(candidate.id, cover))
       log('final metadata', metadata)
       this.spinner.text = '创建文件中'
-      const targetFiles = await createFiles(metadata, this.workingDir, this.spinner)
+      const targetFiles = await createFiles(metadata, audioFiles, this.spinner)
       this.spinner.text = '写入专辑信息中'
       await writeMetadataToFile(
         metadata,
         targetFiles,
-        this.workingDir,
-        this.metadataConfig,
-        this.options,
+        this.options.workingDir,
+        this.options.metadata,
+        this.options.cover,
       )
       if (!localJson) {
-        const defaultAlbumName = await getDefaultAlbumName(this.workingDir)
-        await setAlbumOptions(this.workingDir, {
-          source: this.options.source === DefaultMetadataSource ? undefined : this.options.source,
+        const defaultAlbumName = this.options.albumName
+        await setAlbumOptions(this.options.workingDir, {
+          source:
+            this.options.source === this.options.defaultSource ? undefined : this.options.source,
           ...(album !== defaultAlbumName ? { defaultAlbumHint: album } : {}),
         })
       }
@@ -128,8 +109,6 @@ export class CliTagger extends CliCommandBase {
     })
   }
   async run(album: string) {
-    await this.loadAlbumOptions()
-    this.metadataConfig = getMetadataConfig(this.options)
     const { sourceMappings } = await import('../core/metadata/source-mappings.js')
     const metadataSource = sourceMappings[this.options.source]
     const noInteractive = !this.options.interactive
@@ -138,7 +117,7 @@ export class CliTagger extends CliCommandBase {
       this.spinner.fail(message)
       throw new Error(message)
     }
-    metadataSource.config = this.metadataConfig
+    metadataSource.config = this.options.metadata
     log('searching')
     const handleError = (error: unknown) => {
       if (error instanceof Error) {
@@ -147,7 +126,13 @@ export class CliTagger extends CliCommandBase {
         throw error
       }
     }
-    const localJson = await this.getLocalJson()
+    const { writerMappings } = await import('../core/writer/writer-mappings.js')
+    const { audioFiles, coverPath, metadataPath } = await scanAlbum(
+      this.options.workingDir,
+      writerMappings,
+    )
+    const cover = coverPath ? await readLocalCover(coverPath) : undefined
+    const localJson = metadataPath ? await this.getLocalJson(metadataPath, cover) : undefined
     const searchResult = await this.withRetry(async () => {
       this.spinner.start('搜索中')
       if (localJson !== undefined && localJson.length > 0) {
@@ -171,7 +156,7 @@ export class CliTagger extends CliCommandBase {
       selected = searchResult[0]
     }
     if (selected) {
-      await this.fetchMetadata(selected).catch(handleError)
+      await this.fetchMetadata(selected, audioFiles, cover, localJson).catch(handleError)
     } else if (noInteractive) {
       this.spinner.fail('未找到匹配专辑或有多个搜索结果')
     } else if (searchResult.length > 0) {
@@ -192,7 +177,7 @@ export class CliTagger extends CliCommandBase {
       if (isNaN(index) || index < 1 || index > searchResult.length) {
         return
       }
-      await this.fetchMetadata(searchResult[index - 1]).catch(handleError)
+      await this.fetchMetadata(searchResult[index - 1], audioFiles, cover).catch(handleError)
     } else {
       this.spinner.fail('未找到匹配专辑, 且没有搜索结果, 请尝试使用更准确的专辑名称.')
     }
