@@ -4,9 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
-	"slices"
-	"strings"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 	"github.com/the1812/Touhou-Tagger/go/internal/tagio"
@@ -28,10 +25,7 @@ func (dump MetadataDump) Cover() []byte {
 }
 
 func (service *Service) ReadDump(ctx context.Context, scan domain.AlbumScan, includeRaw bool) (MetadataDump, error) {
-	files := slices.Clone(scan.AudioFiles)
-	slices.SortFunc(files, func(left, right domain.AudioFile) int {
-		return strings.Compare(filepath.ToSlash(left.Path), filepath.ToSlash(right.Path))
-	})
+	files := scan.AudioFiles
 	dump := MetadataDump{Metadata: make([]domain.Metadata, len(files))}
 	if includeRaw {
 		dump.Raw = make([]any, len(files))
@@ -53,19 +47,18 @@ func (service *Service) ReadDump(ctx context.Context, scan domain.AlbumScan, inc
 		return nil
 	}, func(index, completed int) error {
 		return service.emit(domain.ProgressEvent{
-			Stage: domain.StageWrite, Directory: scan.Directory, Path: files[index].Path,
-			Current: completed, Total: len(files), Message: "read metadata",
+			Stage: domain.StageRead, Directory: scan.Directory, Path: files[index].Path,
+			Current: completed, Total: len(files),
 		})
 	})
 	if err != nil {
 		return MetadataDump{}, err
 	}
-	simplified := domain.SimplifyMetadata(dump.Metadata)
-	serializable := make([]domain.Metadata, len(simplified))
-	for index, item := range simplified {
+	serializable := make([]domain.Metadata, len(dump.Metadata))
+	for index, item := range dump.Metadata {
 		serializable[index] = item.WithoutCover()
 	}
-	dump.JSON, err = json.MarshalIndent(serializable, "", "  ")
+	dump.JSON, err = json.MarshalIndent(domain.SimplifyMetadata(serializable), "", "  ")
 	if err != nil {
 		return MetadataDump{}, fmt.Errorf("encode metadata.json: %w", err)
 	}

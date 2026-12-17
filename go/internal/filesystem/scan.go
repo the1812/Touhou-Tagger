@@ -1,12 +1,12 @@
 package filesystem
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
-	"strconv"
+	"slices"
 	"strings"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
@@ -19,73 +19,62 @@ func ScanAlbum(ctx context.Context, directory string) (domain.AlbumScan, error) 
 	if err != nil {
 		return domain.AlbumScan{}, fmt.Errorf("resolve album directory: %w", err)
 	}
-	entries, err := os.ReadDir(absolute)
-	if err != nil {
-		return domain.AlbumScan{}, fmt.Errorf("read album directory %q: %w", absolute, err)
-	}
 	scan := domain.AlbumScan{Directory: absolute}
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return domain.AlbumScan{}, err
+	collator := collate.New(language.English, collate.Numeric)
+	directories := []string{absolute}
+	for index := 0; index < len(directories); index++ {
+		folder := directories[index]
+		entries, err := os.ReadDir(folder)
+		if err != nil {
+			return domain.AlbumScan{}, fmt.Errorf("read audio directory %q: %w", folder, err)
 		}
-		if entry.IsDir() {
-			if strings.HasPrefix(strings.ToLower(entry.Name()), "disc ") {
-				if err := appendAudioDirectory(ctx, &scan, filepath.Join(absolute, entry.Name())); err != nil {
-					return domain.AlbumScan{}, err
+		slices.SortFunc(entries, func(a, b os.DirEntry) int {
+			left, right := a.Name(), b.Name()
+			leftNumber := left[0] >= '0' && left[0] <= '9'
+			rightNumber := right[0] >= '0' && right[0] <= '9'
+			if leftNumber != rightNumber {
+				if leftNumber {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Or(collator.CompareString(left, right), strings.Compare(left, right))
+		})
+		for _, entry := range entries {
+			if err := ctx.Err(); err != nil {
+				return domain.AlbumScan{}, err
+			}
+			name := strings.ToLower(entry.Name())
+			path := filepath.Join(folder, entry.Name())
+			if entry.IsDir() {
+				if index == 0 && strings.HasPrefix(name, "disc ") {
+					directories = append(directories, path)
+				}
+				continue
+			}
+			if format, supported := audioFormat(name); supported {
+				scan.AudioFiles = append(scan.AudioFiles, domain.AudioFile{Path: path, Format: format})
+			}
+			if index != 0 {
+				continue
+			}
+			switch name {
+			case "cover.jpg", "cover.jpeg", "cover.jpe", "cover.png":
+				if scan.CoverPath == "" {
+					scan.CoverPath = path
+				}
+			case "metadata.json", "metadata.jsonc":
+				if scan.MetadataPath == "" {
+					scan.MetadataPath = path
 				}
 			}
-			continue
-		}
-		name := strings.ToLower(entry.Name())
-		fullPath := filepath.Join(absolute, entry.Name())
-		if format, supported := audioFormat(name); supported {
-			scan.AudioFiles = append(scan.AudioFiles, domain.AudioFile{Path: fullPath, Format: format})
-		}
-		if scan.CoverPath == "" && isCoverName(name) {
-			scan.CoverPath = fullPath
-		}
-		if scan.MetadataPath == "" && (name == "metadata.json" || name == "metadata.jsonc") {
-			scan.MetadataPath = fullPath
 		}
 	}
-	relativePaths := make(map[string]string, len(scan.AudioFiles))
-	for _, audioFile := range scan.AudioFiles {
-		relative, err := filepath.Rel(absolute, audioFile.Path)
-		if err != nil {
-			return domain.AlbumScan{}, fmt.Errorf("resolve audio path relative to album: %w", err)
-		}
-		relativePaths[audioFile.Path] = relative
-	}
-	collator := collate.New(language.English)
-	sort.SliceStable(scan.AudioFiles, func(left, right int) bool {
-		return naturalPathLess(relativePaths[scan.AudioFiles[left].Path], relativePaths[scan.AudioFiles[right].Path], collator)
-	})
 	return scan, nil
 }
 
-func appendAudioDirectory(ctx context.Context, scan *domain.AlbumScan, directory string) error {
-	entries, err := os.ReadDir(directory)
-	if err != nil {
-		return fmt.Errorf("read disc directory %q: %w", directory, err)
-	}
-	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			continue
-		}
-		if format, supported := audioFormat(strings.ToLower(entry.Name())); supported {
-			scan.AudioFiles = append(scan.AudioFiles, domain.AudioFile{
-				Path: filepath.Join(directory, entry.Name()), Format: format,
-			})
-		}
-	}
-	return nil
-}
-
 func audioFormat(name string) (domain.AudioFormat, bool) {
-	switch strings.ToLower(filepath.Ext(name)) {
+	switch filepath.Ext(name) {
 	case ".mp3":
 		return domain.FormatMP3, true
 	case ".flac":
@@ -93,56 +82,4 @@ func audioFormat(name string) (domain.AudioFormat, bool) {
 	default:
 		return "", false
 	}
-}
-
-func isCoverName(name string) bool {
-	if !strings.HasPrefix(name, "cover.") {
-		return false
-	}
-	switch strings.TrimPrefix(filepath.Ext(name), ".") {
-	case "jpg", "jpeg", "jpe", "tif", "tiff", "bmp", "png":
-		return true
-	default:
-		return false
-	}
-}
-
-func naturalPathLess(left, right string, collator *collate.Collator) bool {
-	leftParts := strings.FieldsFunc(left, func(value rune) bool { return value == '/' || value == '\\' })
-	rightParts := strings.FieldsFunc(right, func(value rune) bool { return value == '/' || value == '\\' })
-	if len(leftParts) != len(rightParts) {
-		return len(leftParts) < len(rightParts)
-	}
-	for index := 0; index < len(leftParts) && index < len(rightParts); index++ {
-		leftNumber, leftHasNumber := leadingInteger(leftParts[index])
-		rightNumber, rightHasNumber := leadingInteger(rightParts[index])
-		if leftHasNumber != rightHasNumber {
-			return leftHasNumber
-		}
-		if leftHasNumber && rightHasNumber {
-			if leftNumber != rightNumber {
-				return leftNumber < rightNumber
-			}
-			if comparison := collator.CompareString(leftParts[index], rightParts[index]); comparison != 0 {
-				return comparison < 0
-			}
-		}
-		comparison := strings.Compare(leftParts[index], rightParts[index])
-		if comparison != 0 {
-			return comparison < 0
-		}
-	}
-	return len(leftParts) < len(rightParts)
-}
-
-func leadingInteger(value string) (int, bool) {
-	end := 0
-	for end < len(value) && value[end] >= '0' && value[end] <= '9' {
-		end++
-	}
-	if end == 0 {
-		return 0, false
-	}
-	parsed, err := strconv.Atoi(value[:end])
-	return parsed, err == nil
 }

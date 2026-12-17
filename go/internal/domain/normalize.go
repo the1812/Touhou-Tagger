@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -40,9 +41,6 @@ func ExpandMetadata(metadata []Metadata, cover []byte) []Metadata {
 		if len(item.CoverImage) == 0 && len(cover) > 0 {
 			item.CoverImage = cover
 		}
-	}
-	if len(metadata[0].CoverImage) == 0 && len(cover) > 0 {
-		metadata[0].CoverImage = cover
 	}
 	return metadata
 }
@@ -124,26 +122,13 @@ func clearMatchingAlbumFields(item *Metadata, first Metadata) {
 	if item.AlbumOrder == first.AlbumOrder {
 		item.AlbumOrder = ""
 	}
-	if equalStrings(item.AlbumArtists, first.AlbumArtists) {
+	if slices.Equal(item.AlbumArtists, first.AlbumArtists) {
 		item.AlbumArtists = nil
 	}
-	if equalStrings(item.Genres, first.Genres) {
+	if slices.Equal(item.Genres, first.Genres) {
 		item.Genres = nil
 	}
 	if item.Year == first.Year {
 		item.Year = ""
 	}
-	item.CoverImage = nil
-}
-
-func equalStrings(left, right []string) bool {
-	if len(left) != len(right) {
-		return false
-	}
-	for index := range left {
-		if left[index] != right[index] {
-			return false
-		}
-	}
-	return true
 }

@@ -110,7 +110,7 @@ func (manager *writeOperationManager) progress(operationID string, event domain.
 
 func writeOperationStage(stage domain.EventStage) string {
 	switch stage {
-	case domain.StageScan, domain.StageSearch, domain.StageFetch, domain.StagePlan:
+	case domain.StageScan, domain.StageSearch, domain.StageFetch, domain.StagePlan, domain.StageRead:
 		return "preparing"
 	case domain.StageCompress:
 		return "compressing"

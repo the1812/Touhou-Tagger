@@ -33,7 +33,10 @@ export const simplifyCommonFieldsPlugin: MetadataNormalizePlugin = () => {
     compareWith: Metadata[keyof Metadata],
   ) => {
     if (Array.isArray(value) && Array.isArray(compareWith)) {
-      return value.every((item, index) => compareWith[index] === item)
+      return (
+        value.length === compareWith.length &&
+        value.every((item, index) => compareWith[index] === item)
+      )
     }
     if (typeof value === 'string' && typeof compareWith === 'string') {
       return value === compareWith

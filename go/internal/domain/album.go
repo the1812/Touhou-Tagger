@@ -49,6 +49,7 @@ const (
 	StageSearch   EventStage = "search"
 	StageFetch    EventStage = "fetch"
 	StagePlan     EventStage = "plan"
+	StageRead     EventStage = "read"
 	StageCompress EventStage = "compress"
 	StageWrite    EventStage = "write"
 	StageRename   EventStage = "rename"
