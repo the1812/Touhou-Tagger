@@ -41,13 +41,25 @@ pnpm install --global touhou-tagger
 
 ### 方式 2: Go CLI
 
-从 [Releases](https://github.com/the1812/Touhou-Tagger/releases) 中下载 `thtag.exe`, 将其存放目录添加到 Path 中即可.
+使用 [winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/) 安装:
+
+```powershell
+winget install the1812.TouhouTagger.CLI
+```
+
+也可以从 [Releases](https://github.com/the1812/Touhou-Tagger/releases) 下载 `thtag.exe`, 将其所在目录添加到 Path 中.
 
 > 仅支持 Windows, 其他操作系统也可以从源码自行构建.
 
 ### 方式 3: Go GUI
 
-从 [Releases](https://github.com/the1812/Touhou-Tagger/releases) 中下载 `TouhouTagger.exe`, 双击即可运行.
+使用 [winget](https://learn.microsoft.com/en-us/windows/package-manager/winget/) 安装:
+
+```powershell
+winget install the1812.TouhouTagger.GUI
+```
+
+也可以从 [Releases](https://github.com/the1812/Touhou-Tagger/releases) 下载 `TouhouTagger.exe` 并直接运行.
 
 > 仅支持 Windows, 其他操作系统也可以从源码自行构建.
 
