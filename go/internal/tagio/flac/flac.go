@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/go-flac/flacpicture"
@@ -143,7 +144,12 @@ func (writer Writer) Write(
 	if err != nil {
 		return err
 	}
-	defer func() { resultErr = errors.Join(resultErr, target.Close()) }()
+	closed := false
+	defer func() {
+		if !closed {
+			resultErr = errors.Join(resultErr, target.Close())
+		}
+	}()
 	file, err := parseMetadata(bufio.NewReader(target))
 	if err != nil {
 		return fmt.Errorf("parse FLAC %q: %w", path, err)
@@ -168,30 +174,34 @@ func (writer Writer) Write(
 		}
 	}
 	comments.Comments = retainUnknownComments(comments.Comments)
-	fields := map[string][]string{
-		"ARTIST":      metadata.Artists,
-		"TITLE":       {metadata.Title},
-		"ALBUM":       {metadata.Album},
-		"ALBUMSORT":   {metadata.AlbumOrder},
-		"TRACKNUMBER": {metadata.TrackNumber},
-		"DISCNUMBER":  {metadata.DiscNumber},
-		"COMPOSER":    metadata.Composers,
-		"COMMENT":     {metadata.Comments},
-		"LYRICIST":    metadata.Lyricists,
-		"ALBUMARTIST": metadata.AlbumArtists,
-		"GENRE":       metadata.Genres,
-		"DATE":        {metadata.Year},
-		"BPM":         {metadata.BPM},
-		"KEY":         {metadata.Key},
+	type commentField struct {
+		key    string
+		values []string
+	}
+	fields := []commentField{
+		{key: "ARTIST", values: metadata.Artists},
+		{key: "TITLE", values: []string{metadata.Title}},
+		{key: "ALBUM", values: []string{metadata.Album}},
+		{key: "ALBUMSORT", values: []string{metadata.AlbumOrder}},
+		{key: "TRACKNUMBER", values: []string{metadata.TrackNumber}},
+		{key: "DISCNUMBER", values: []string{metadata.DiscNumber}},
+		{key: "COMPOSER", values: metadata.Composers},
+		{key: "COMMENT", values: []string{metadata.Comments}},
+		{key: "LYRICIST", values: metadata.Lyricists},
+		{key: "ALBUMARTIST", values: metadata.AlbumArtists},
+		{key: "GENRE", values: metadata.Genres},
+		{key: "DATE", values: []string{metadata.Year}},
+		{key: "BPM", values: []string{metadata.BPM}},
+		{key: "KEY", values: []string{metadata.Key}},
 	}
 	if config.Lyric == nil || config.Lyric.Output != domain.LyricLRC {
-		fields["LYRICS"] = []string{metadata.Lyric}
+		fields = append(fields, commentField{key: "LYRICS", values: []string{metadata.Lyric}})
 	}
-	for key, fieldValues := range fields {
-		for _, value := range fieldValues {
+	for _, field := range fields {
+		for _, value := range field.values {
 			if value != "" {
-				if err := comments.Add(key, value); err != nil {
-					return fmt.Errorf("add FLAC field %s for %q: %w", key, path, err)
+				if err := comments.Add(field.key, value); err != nil {
+					return fmt.Errorf("add FLAC field %s for %q: %w", field.key, path, err)
 				}
 			}
 		}
@@ -224,7 +234,7 @@ func (writer Writer) Write(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := writeMetadata(target, file, audioOffset); err != nil {
+	if err := writeMetadata(path, target, &closed, file, audioOffset); err != nil {
 		return fmt.Errorf("save FLAC %q: %w", path, err)
 	}
 	return nil
@@ -238,7 +248,7 @@ func metadataSize(blocks []*flacfile.MetaDataBlock) int64 {
 	return size
 }
 
-func writeMetadata(target *os.File, file *flacfile.File, audioOffset int64) error {
+func writeMetadata(path string, target *os.File, closed *bool, file *flacfile.File, audioOffset int64) (resultErr error) {
 	const maxBlockSize = 1<<24 - 1
 	for _, block := range file.Meta {
 		if len(block.Data) > maxBlockSize {
@@ -255,35 +265,57 @@ func writeMetadata(target *os.File, file *flacfile.File, audioOffset int64) erro
 		remaining -= size + 4
 	}
 	header := file.Marshal()
-	shift := int64(len(header)) - audioOffset
-	if shift != 0 {
-		info, err := target.Stat()
-		if err != nil {
+	if int64(len(header)) == audioOffset {
+		if _, err := target.WriteAt(header, 0); err != nil {
 			return err
 		}
-		buffer := make([]byte, 1024*1024)
-		length := info.Size() - audioOffset
-		for copied := int64(0); copied < length; {
-			size := min(int64(len(buffer)), length-copied)
-			offset := audioOffset + copied
-			if shift > 0 {
-				offset = info.Size() - copied - size
-			}
-			chunk := buffer[:int(size)]
-			if _, err := target.ReadAt(chunk, offset); err != nil {
-				return err
-			}
-			if _, err := target.WriteAt(chunk, offset+shift); err != nil {
-				return err
-			}
-			copied += size
-		}
-		if err := target.Truncate(info.Size() + shift); err != nil {
-			return err
-		}
+		return target.Sync()
 	}
-	_, err := target.WriteAt(header, 0)
-	return err
+	info, err := target.Stat()
+	if err != nil {
+		return err
+	}
+	if audioOffset > info.Size() {
+		return io.ErrUnexpectedEOF
+	}
+	tempFile, err := os.CreateTemp(filepath.Dir(path), ".thtag-flac-*")
+	if err != nil {
+		return err
+	}
+	tempPath := tempFile.Name()
+	tempClosed := false
+	defer func() {
+		if resultErr != nil {
+			if !tempClosed {
+				resultErr = errors.Join(resultErr, tempFile.Close())
+			}
+			if removeErr := os.Remove(tempPath); removeErr != nil && !os.IsNotExist(removeErr) {
+				resultErr = errors.Join(resultErr, removeErr)
+			}
+		}
+	}()
+	if err := tempFile.Chmod(info.Mode().Perm()); err != nil {
+		return err
+	}
+	if _, err := tempFile.Write(header); err != nil {
+		return err
+	}
+	audio := io.NewSectionReader(target, audioOffset, info.Size()-audioOffset)
+	if _, err := io.CopyBuffer(tempFile, audio, make([]byte, 1024*1024)); err != nil {
+		return err
+	}
+	if err := tempFile.Sync(); err != nil {
+		return err
+	}
+	tempClosed = true
+	if err := tempFile.Close(); err != nil {
+		return err
+	}
+	*closed = true
+	if err := target.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, path)
 }
 
 var ownedCommentKeys = map[string]struct{}{

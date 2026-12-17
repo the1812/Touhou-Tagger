@@ -9,6 +9,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 )
 
 var ErrNoFile = errors.New("tag was not initialized with file")
@@ -343,69 +344,89 @@ func (tag *Tag) Save() error {
 	if tagSize == tag.originalSize && tagSize == 0 {
 		return nil
 	}
-	writable, err := os.OpenFile(file.Name(), os.O_RDWR, 0)
-	if err != nil {
-		return err
-	}
-	if tagSize != tag.originalSize {
-		err = shiftAudio(writable, tag.originalSize, tagSize)
-	}
-	if err == nil {
-		_, err = writable.Seek(0, io.SeekStart)
-	}
-	if err == nil {
+	if tagSize == tag.originalSize {
+		writable, err := os.OpenFile(file.Name(), os.O_RDWR, 0)
+		if err != nil {
+			return err
+		}
 		err = writePaddedTag(writable, tagBytes, tagSize)
+		if err == nil {
+			err = writable.Sync()
+		}
+		closeErr := writable.Close()
+		if err != nil {
+			return err
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		tag.originalSize = tagSize
+		return nil
 	}
-	closeErr := writable.Close()
-	if err != nil {
+	if err := tag.saveViaTemp(file, tagBytes, tagSize); err != nil {
 		return err
-	}
-	if closeErr != nil {
-		return closeErr
 	}
 	tag.originalSize = tagSize
 	return nil
 }
 
-func shiftAudio(file *os.File, oldOffset, newOffset int64) error {
+func (tag *Tag) saveViaTemp(file *os.File, tagBytes []byte, tagSize int64) (resultErr error) {
 	info, err := file.Stat()
 	if err != nil {
 		return err
 	}
-	if oldOffset > info.Size() {
+	if tag.originalSize > info.Size() {
 		return io.ErrUnexpectedEOF
 	}
-	shift := newOffset - oldOffset
-	if shift > 0 {
-		if err := file.Truncate(info.Size() + shift); err != nil {
-			return err
-		}
+	name := file.Name()
+	tempFile, err := os.CreateTemp(filepath.Dir(name), ".thtag-id3-*")
+	if err != nil {
+		return err
 	}
-	buffer := make([]byte, 1024*1024)
-	audioSize := info.Size() - oldOffset
-	for copied := int64(0); copied < audioSize; {
-		size := int64(len(buffer))
-		if left := audioSize - copied; left < size {
-			size = left
+	tempPath := tempFile.Name()
+	tempClosed := false
+	defer func() {
+		if resultErr != nil {
+			if !tempClosed {
+				resultErr = errors.Join(resultErr, tempFile.Close())
+			}
+			if removeErr := os.Remove(tempPath); removeErr != nil && !os.IsNotExist(removeErr) {
+				resultErr = errors.Join(resultErr, removeErr)
+			}
 		}
-		source := oldOffset + copied
-		if shift > 0 {
-			source = info.Size() - copied - size
-		}
-		chunk := buffer[:int(size)]
-		if _, err := file.ReadAt(chunk, source); err != nil {
-			return err
-		}
-		if written, err := file.WriteAt(chunk, source+shift); err != nil {
-			return err
-		} else if written != len(chunk) {
-			return io.ErrShortWrite
-		}
-		copied += size
+	}()
+	if err := tempFile.Chmod(info.Mode().Perm()); err != nil {
+		return err
 	}
-	if shift < 0 {
-		return file.Truncate(info.Size() + shift)
+	if err := writePaddedTag(tempFile, tagBytes, tagSize); err != nil {
+		return err
 	}
+	audio := io.NewSectionReader(file, tag.originalSize, info.Size()-tag.originalSize)
+	if _, err := io.CopyBuffer(tempFile, audio, make([]byte, 1024*1024)); err != nil {
+		return err
+	}
+	if err := tempFile.Sync(); err != nil {
+		return err
+	}
+	tempClosed = true
+	if err := tempFile.Close(); err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	tag.reader = nil
+	if err := os.Rename(tempPath, name); err != nil {
+		if reopened, openErr := os.Open(name); openErr == nil {
+			tag.reader = reopened
+		}
+		return err
+	}
+	reopened, err := os.Open(name)
+	if err != nil {
+		return err
+	}
+	tag.reader = reopened
 	return nil
 }
 
@@ -493,9 +514,13 @@ func writeFrameHeader(bw *bufWriter, id string, frameSize uint, synchSafe bool) 
 // Close closes tag's file, if tag was opened with a file.
 // If tag was initiliazed not with file, it returns ErrNoFile.
 func (tag *Tag) Close() error {
+	if tag.reader == nil {
+		return nil
+	}
 	file, ok := tag.reader.(*os.File)
 	if !ok {
 		return ErrNoFile
 	}
+	tag.reader = nil
 	return file.Close()
 }
