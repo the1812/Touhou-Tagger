@@ -26,22 +26,23 @@ type LyricConfig struct {
 	MaxCacheSize         int         `json:"maxCacheSize"`
 }
 
+type MetadataOptions struct {
+	Source                  string  `json:"source"`
+	CommentLanguage         string  `json:"commentLanguage"`
+	CoverCompressSize       float64 `json:"coverCompressSize"`
+	CoverCompressResolution int     `json:"coverCompressResolution"`
+	Separator               string  `json:"separator"`
+	Timeout                 int     `json:"timeout"`
+	Retry                   int     `json:"retry"`
+}
+
 type MetadataConfig struct {
-	Lyric                   *LyricConfig `json:"lyric,omitempty"`
-	LyricEnabled            bool         `json:"lyricEnabled,omitempty"`
-	Source                  string       `json:"source"`
-	CommentLanguage         string       `json:"commentLanguage"`
-	CoverCompressSize       float64      `json:"coverCompressSize"`
-	CoverCompressResolution int          `json:"coverCompressResolution"`
-	Separator               string       `json:"separator"`
-	Timeout                 int          `json:"timeout"`
-	Retry                   int          `json:"retry"`
+	MetadataOptions
+	Lyric *LyricConfig
 }
 
 func DefaultMetadataConfig() MetadataConfig {
-	lyric := DefaultLyricConfig()
-	return MetadataConfig{
-		Lyric:                   &lyric,
+	return MetadataConfig{MetadataOptions: MetadataOptions{
 		Source:                  DefaultMetadataSource,
 		CommentLanguage:         "eng",
 		CoverCompressSize:       0,
@@ -49,7 +50,7 @@ func DefaultMetadataConfig() MetadataConfig {
 		Separator:               DefaultMetadataSeparator,
 		Timeout:                 30,
 		Retry:                   3,
-	}
+	}}
 }
 
 func DefaultLyricConfig() LyricConfig {

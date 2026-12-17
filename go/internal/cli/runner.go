@@ -29,7 +29,7 @@ func (runner *Runner) prepareRun() error {
 	if err := validateOptions(runner.options); err != nil {
 		return err
 	}
-	return config.Save(runner.options.persistedConfig())
+	return config.Save(runner.options.Settings)
 }
 
 func (runner *Runner) runDirectories(ctx context.Context, run func(context.Context, string, bool) error) error {
@@ -40,7 +40,7 @@ func (runner *Runner) runDirectories(ctx context.Context, run func(context.Conte
 		}
 		return run(ctx, directory, false)
 	}
-	service, err := runner.service(runner.options.Metadata)
+	service, err := runner.service(runner.options.runtime().Metadata())
 	if err != nil {
 		return err
 	}

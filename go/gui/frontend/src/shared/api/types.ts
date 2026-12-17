@@ -1,5 +1,4 @@
 import type * as Native from '../../../bindings/github.com/the1812/Touhou-Tagger/go/gui/internal/bridge/models.js'
-import type * as Domain from '../../../bindings/github.com/the1812/Touhou-Tagger/go/internal/domain/models.js'
 
 export type NarrowSlices<T> =
   Exclude<T, null> extends readonly (infer Item)[]
@@ -26,7 +25,7 @@ export type PlanOptions = NarrowSlices<Native.PlanOptions>
 export type PlanPreview = NarrowSlices<Native.PlanPreview>
 
 export type TrackMetadata = NarrowSlices<Native.TrackMetadata>
-export type MetadataConfig = Omit<Domain.MetadataConfig, 'lyric'> & { lyric: Domain.LyricConfig }
+export type { StoredSettings } from '../../../bindings/github.com/the1812/Touhou-Tagger/go/internal/config/models.js'
 
 export type WriteOperationKind = 'workspace' | 'batch'
 

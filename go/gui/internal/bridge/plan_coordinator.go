@@ -35,7 +35,7 @@ func (service *planCoordinator) prepareOwnedPlan(
 ) (*planSession, error) {
 	base := service.runtime.getConfig()
 	base.Source = defaultSource
-	album, err := application.OpenAlbum(ctx, directory, config.RuntimeAlbumOptions{Metadata: base})
+	album, err := application.OpenAlbum(ctx, directory, config.RuntimeOptions{StoredSettings: base})
 	if err != nil {
 		return nil, err
 	}
@@ -61,11 +61,15 @@ func (service *planCoordinator) prepareAlbumPlan(
 			ID: "local-json", Name: album.Name, Source: "local-json",
 		}, album.Name)
 	}
-	data, err := applicationService.GetAlbumMetadata(ctx, album.Scan, dtoToCandidate(candidate))
+	selected := dtoToCandidate(candidate)
+	data, err := applicationService.GetAlbumMetadata(ctx, album.Scan, selected)
 	if err != nil {
 		return nil, err
 	}
-	session := newPlanSession(ctx, album, applicationService, dtoToCandidate(candidate), data, defaultSource, owner)
+	session := &planSession{
+		id: newID("plan"), owner: owner,
+		draft: applicationService.NewPlanDraft(ctx, album, selected, data, defaultSource),
+	}
 	service.store.put(session)
 	return session, nil
 }
@@ -83,7 +87,7 @@ func (service *planCoordinator) executePlan(planID, operationID string) (WriteOp
 	}
 	if errors.Is(err, context.Canceled) && reusable {
 		result.Cancelled = true
-		result.Message = "操作已取消，未保存的临时文件已清理。"
+		result.Message = "操作已取消"
 		return result, nil
 	}
 	if err != nil {

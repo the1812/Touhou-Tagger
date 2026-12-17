@@ -134,7 +134,7 @@ func (service *BatchService) executeBatch(
 		case <-ctx.Done():
 			session.cancelRemaining(selected[index:])
 			result.Cancelled = true
-			result.Message = "已完成当前安全阶段，并停止写入后续专辑。"
+			result.Message = "已停止写入后续专辑"
 			result.DurationMS = time.Since(started).Milliseconds()
 			result.Entries = session.entryPreviews()
 			return result, nil
@@ -153,7 +153,7 @@ func (service *BatchService) executeBatch(
 		if executionResult.Cancelled {
 			session.cancelRemaining(selected[index+1:])
 			result.Cancelled = true
-			result.Message = "已完成当前安全阶段，并停止写入后续专辑。"
+			result.Message = "已停止写入后续专辑"
 			result.DurationMS = time.Since(started).Milliseconds()
 			result.Entries = session.entryPreviews()
 			return result, nil

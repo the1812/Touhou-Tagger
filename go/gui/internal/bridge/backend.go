@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/application"
+	"github.com/the1812/Touhou-Tagger/go/internal/config"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 	wails "github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -14,7 +15,7 @@ type ServiceFactory func(domain.MetadataConfig, application.EventSink) (*applica
 
 type BackendOptions struct {
 	Context context.Context
-	Config  domain.MetadataConfig
+	Config  config.StoredSettings
 	Factory ServiceFactory
 	Sources []SourceOption
 }
@@ -34,7 +35,7 @@ type Backend struct {
 
 type runtimeState struct {
 	mu      sync.RWMutex
-	config  domain.MetadataConfig
+	config  config.StoredSettings
 	factory ServiceFactory
 	sources []SourceOption
 }
@@ -105,7 +106,7 @@ func (backend *Backend) Close() {
 }
 
 func (runtime *runtimeState) service(events application.EventSink) (*application.Service, error) {
-	return runtime.serviceWithConfig(runtime.getConfig(), events)
+	return runtime.serviceWithConfig(runtime.getConfig().Metadata(), events)
 }
 
 func (runtime *runtimeState) serviceWithConfig(
@@ -120,7 +121,7 @@ func (runtime *runtimeState) serviceWithConfig(
 }
 
 func (runtime *runtimeState) albumService(album application.Album, sourceName string) (*application.Service, error) {
-	value := album.Options.Metadata
+	value := album.Options.Metadata()
 	if sourceName != "" && album.Scan.MetadataPath == "" {
 		value.Source = sourceName
 	}
@@ -130,15 +131,15 @@ func (runtime *runtimeState) albumService(album application.Album, sourceName st
 	return runtime.serviceWithConfig(value, nil)
 }
 
-func (runtime *runtimeState) getConfig() domain.MetadataConfig {
+func (runtime *runtimeState) getConfig() config.StoredSettings {
 	runtime.mu.RLock()
 	defer runtime.mu.RUnlock()
-	return cloneConfig(runtime.config)
+	return runtime.config
 }
 
-func (runtime *runtimeState) setConfig(config domain.MetadataConfig) {
+func (runtime *runtimeState) setConfig(settings config.StoredSettings) {
 	runtime.mu.Lock()
-	runtime.config = cloneConfig(config)
+	runtime.config = settings
 	runtime.mu.Unlock()
 }
 
@@ -153,12 +154,4 @@ func (runtime *runtimeState) searchableSource(value string) bool {
 		}
 	}
 	return false
-}
-
-func cloneConfig(value domain.MetadataConfig) domain.MetadataConfig {
-	if value.Lyric != nil {
-		lyric := *value.Lyric
-		value.Lyric = &lyric
-	}
-	return value
 }

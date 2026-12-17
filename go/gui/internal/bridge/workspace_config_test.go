@@ -36,14 +36,14 @@ func TestLocalMetadataDoesNotRequireSearchableAlbumSource(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	storedConfig := domain.DefaultMetadataConfig()
+	storedConfig := config.DefaultSettings()
 	storedConfig.Lyric.Output = domain.LyricLRC
 	storedConfig.LyricEnabled = false
 	backend := NewBackend(BackendOptions{
 		Config: storedConfig,
 		Factory: func(value domain.MetadataConfig, events application.EventSink) (*application.Service, error) {
 			return &application.Service{
-				Config: config.RuntimeMetadata(value),
+				Config: value,
 				Events: events,
 				Sources: source.Registry{
 					"local-json": localjson.Source{},

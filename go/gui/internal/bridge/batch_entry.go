@@ -111,13 +111,13 @@ func (entry *batchEntry) execute(ctx context.Context, operationID string, events
 func (entry *batchEntry) loadAlbum(ctx context.Context) error {
 	base := entry.planner.runtime.getConfig()
 	base.Source = entry.searchSource
-	album, err := application.OpenAlbum(ctx, entry.directory, config.RuntimeAlbumOptions{Metadata: base})
+	album, err := application.OpenAlbum(ctx, entry.directory, config.RuntimeOptions{StoredSettings: base})
 	if err != nil {
 		return err
 	}
 	entry.inferredAlbumName = album.Name
 	entry.audioCount = len(album.Scan.AudioFiles)
-	entry.source = album.Options.Metadata.Source
+	entry.source = album.Options.Source
 	entry.candidates = nil
 	entry.selectedCandidateID = ""
 	if entry.audioCount == 0 {

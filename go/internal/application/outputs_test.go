@@ -4,18 +4,18 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
+	"github.com/the1812/Touhou-Tagger/go/internal/config"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 	"github.com/the1812/Touhou-Tagger/go/internal/tagio"
 )
 
-func TestValidatePlanOutputsAllowsUpdatesAndRejectsConflicts(t *testing.T) {
+func TestInspectPlanOutputsAllowsUpdatesAndRejectsConflicts(t *testing.T) {
 	directory := t.TempDir()
 	lyric := domain.DefaultLyricConfig()
 	lyric.Output = domain.LyricLRC
-	config := domain.MetadataConfig{Lyric: &lyric, LyricEnabled: true}
+	config := domain.MetadataConfig{Lyric: &lyric}
 	target := filepath.Join(directory, "01 Song.mp3")
 	plan := PlanPreview{Items: []domain.PlanItem{{
 		TargetPath: target,
@@ -24,8 +24,8 @@ func TestValidatePlanOutputsAllowsUpdatesAndRejectsConflicts(t *testing.T) {
 	if err := os.WriteFile(LRCPath(target), []byte("existing"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePlanOutputs(lyricOutputs(plan, config)); err != nil {
-		t.Fatalf("existing LRC cannot be updated: %v", err)
+	if conflicts := InspectPlanOutputs(lyricOutputs(plan, config)); len(conflicts) != 0 {
+		t.Fatalf("existing LRC cannot be updated: %#v", conflicts)
 	}
 	if err := os.Remove(LRCPath(target)); err != nil {
 		t.Fatal(err)
@@ -33,10 +33,8 @@ func TestValidatePlanOutputsAllowsUpdatesAndRejectsConflicts(t *testing.T) {
 	if err := os.Mkdir(LRCPath(target), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := validatePlanOutputs(lyricOutputs(plan, config)); err == nil ||
-		!strings.Contains(err.Error(), "already exists") ||
-		!PlanOutputsChanged(err) {
-		t.Fatalf("validatePlanOutputs() error = %v", err)
+	if conflicts := InspectPlanOutputs(lyricOutputs(plan, config)); len(conflicts) != 1 || conflicts[0].Kind != OutputConflictExists {
+		t.Fatalf("expected directory conflict, got %#v", conflicts)
 	}
 
 	plan.Items = append(plan.Items, domain.PlanItem{
@@ -60,7 +58,9 @@ func TestLyricOutputsIgnoresDisabledLyricPreference(t *testing.T) {
 		TargetPath: "01 Song.mp3",
 		Metadata:   domain.Metadata{Lyric: "lyrics"},
 	}}}
-	if outputs := lyricOutputs(plan, domain.MetadataConfig{Lyric: &lyric}); len(outputs) != 0 {
+	settings := config.DefaultSettings()
+	settings.Lyric = lyric
+	if outputs := lyricOutputs(plan, settings.Metadata()); len(outputs) != 0 {
 		t.Fatalf("lyricOutputs() = %#v with lyrics disabled", outputs)
 	}
 }
@@ -81,7 +81,7 @@ func TestPlanExecuteUpdatesExistingLRC(t *testing.T) {
 	}
 	writer := &recordingWriter{}
 	service := Service{
-		Config:  domain.MetadataConfig{Lyric: &lyric, LyricEnabled: true},
+		Config:  domain.MetadataConfig{Lyric: &lyric},
 		Writers: tagio.Writers{domain.FormatMP3: writer},
 	}
 	for _, lyric := range []string{"first update", "second update"} {
@@ -106,29 +106,23 @@ func TestPlanExecuteUpdatesExistingLRC(t *testing.T) {
 	}
 }
 
-func TestSaveCoverNewNeverOverwritesExistingFile(t *testing.T) {
-	cover, err := os.ReadFile(filepath.Join(
-		"..", "..", "..", "fixtures", "media", "images", "cover.jpg",
-	))
-	if err != nil {
-		t.Fatal(err)
-	}
+func TestPlanExecuteOverwritesCoverCreatedAfterPreview(t *testing.T) {
 	directory := t.TempDir()
-	path, err := CoverPath(directory, cover)
+	audio := filepath.Join(directory, "01 Song.mp3")
+	writeTestFile(t, audio, "audio")
+	path := filepath.Join(directory, "cover.jpg")
+	service := Service{Writers: tagio.Writers{domain.FormatMP3: &recordingWriter{}}}
+	scan := domain.AlbumScan{Directory: directory, AudioFiles: []domain.AudioFile{{Path: audio, Format: domain.FormatMP3}}}
+	plan, err := service.CreatePlan(t.Context(), scan, []domain.Metadata{{Title: "Song"}}, PlanOptions{
+		Candidate: domain.AlbumCandidate{Source: "local-json"},
+		Cover:     &CoverOutput{Path: path, Data: []byte("new cover")},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte("keep"), 0o644); err != nil {
+	writeTestFile(t, path, "existing cover")
+	if _, err := plan.Execute(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := SaveCoverNew(directory, cover); err == nil {
-		t.Fatal("SaveCoverNew() unexpectedly overwrote an existing file")
-	}
-	actual, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(actual) != "keep" {
-		t.Fatalf("existing cover changed to %q", actual)
-	}
+	assertFileContent(t, path, "new cover")
 }

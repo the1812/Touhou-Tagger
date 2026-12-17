@@ -12,7 +12,7 @@ import (
 
 func TestSharedConfigRoundTrip(t *testing.T) {
 	t.Setenv("APPDATA", t.TempDir())
-	value := domain.DefaultMetadataConfig()
+	value := DefaultSettings()
 	value.LyricEnabled = true
 	value.CoverCompressSize = 2
 	value.CoverCompressResolution = 1000
@@ -95,10 +95,10 @@ func TestResolveAlbumAppliesMetadataAndRunOverrides(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	base := domain.DefaultMetadataConfig()
+	base := DefaultSettings()
 	base.CoverCompressSize = 2
 	base.CoverCompressResolution = 1000
-	actual, err := ResolveAlbum(directory, RuntimeAlbumOptions{Metadata: base, Interactive: true, Cover: true})
+	actual, err := ResolveAlbum(directory, RuntimeOptions{StoredSettings: base, Interactive: true, Cover: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,23 +107,22 @@ func TestResolveAlbumAppliesMetadataAndRunOverrides(t *testing.T) {
 		actual.Cover {
 		t.Fatalf("unexpected run options: %#v", actual)
 	}
-	if actual.Metadata.Source != "doujin-meta" ||
-		!actual.Metadata.LyricEnabled ||
-		actual.Metadata.CommentLanguage != "jpn" ||
-		actual.Metadata.CoverCompressSize != 0 ||
-		actual.Metadata.CoverCompressResolution != 0 ||
-		actual.Metadata.Separator != "; " ||
-		actual.Metadata.Timeout != 12 ||
-		actual.Metadata.Retry != 2 {
-		t.Fatalf("unexpected metadata config: %#v", actual.Metadata)
+	if actual.Source != "doujin-meta" ||
+		!actual.LyricEnabled ||
+		actual.CommentLanguage != "jpn" ||
+		actual.CoverCompressSize != 0 ||
+		actual.CoverCompressResolution != 0 ||
+		actual.Separator != "; " ||
+		actual.Timeout != 12 ||
+		actual.Retry != 2 {
+		t.Fatalf("unexpected metadata config: %#v", actual)
 	}
-	if actual.Metadata.Lyric == nil ||
-		actual.Metadata.Lyric.Type != domain.LyricMixed ||
-		actual.Metadata.Lyric.Output != domain.LyricLRC ||
-		actual.Metadata.Lyric.Time ||
-		actual.Metadata.Lyric.MaxCacheSize != 32 ||
-		actual.Metadata.Lyric.TranslationSeparator != " | " {
-		t.Fatalf("unexpected lyric config: %#v", actual.Metadata.Lyric)
+	if actual.Lyric.Type != domain.LyricMixed ||
+		actual.Lyric.Output != domain.LyricLRC ||
+		actual.Lyric.Time ||
+		actual.Lyric.MaxCacheSize != 32 ||
+		actual.Lyric.TranslationSeparator != " | " {
+		t.Fatalf("unexpected lyric config: %#v", actual.Lyric)
 	}
 }
 
@@ -132,16 +131,16 @@ func TestResolveAlbumCanDisableLyrics(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, "thtag.json"), []byte(`{"lyric":false}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	base := domain.DefaultMetadataConfig()
+	base := DefaultSettings()
 	lyric := domain.DefaultLyricConfig()
-	base.Lyric = &lyric
+	base.Lyric = lyric
 	base.LyricEnabled = true
-	actual, err := ResolveAlbum(directory, RuntimeAlbumOptions{Metadata: base})
+	actual, err := ResolveAlbum(directory, RuntimeOptions{StoredSettings: base})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if actual.Metadata.LyricEnabled || actual.Metadata.Lyric == nil {
-		t.Fatalf("ResolveAlbum() metadata = %#v, want disabled lyrics with preferences", actual.Metadata)
+	if actual.Metadata().Lyric != nil || actual.Lyric != lyric {
+		t.Fatalf("ResolveAlbum() metadata = %#v, want disabled lyrics with preferences", actual)
 	}
 }
 
@@ -157,7 +156,7 @@ func TestResolveAlbumRejectsExplicitInvalidOverrides(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(directory, "thtag.json"), []byte(input), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := ResolveAlbum(directory, RuntimeAlbumOptions{Metadata: domain.DefaultMetadataConfig()}); err == nil {
+			if _, err := ResolveAlbum(directory, RuntimeOptions{StoredSettings: DefaultSettings()}); err == nil {
 				t.Fatal("ResolveAlbum() accepted invalid album config")
 			}
 		})
@@ -202,8 +201,7 @@ func TestLoadLegacyConfigKeepsLyricsDisabled(t *testing.T) {
 	if actual.LyricEnabled {
 		t.Fatal("legacy config unexpectedly enabled lyrics")
 	}
-	if actual.Lyric == nil ||
-		actual.Lyric.Type != domain.LyricMixed ||
+	if actual.Lyric.Type != domain.LyricMixed ||
 		actual.Lyric.Output != domain.LyricLRC {
 		t.Fatalf("legacy lyric preferences were not preserved: %#v", actual.Lyric)
 	}

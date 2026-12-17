@@ -20,6 +20,7 @@ func createPreview(scan domain.AlbumScan, metadata []domain.Metadata) (PlanPrevi
 	if width < 2 {
 		width = 2
 	}
+	renames := 0
 	items := make([]domain.PlanItem, len(metadata))
 	sourcePaths := make(map[string]struct{}, len(scan.AudioFiles))
 	for _, audio := range scan.AudioFiles {
@@ -46,6 +47,9 @@ func createPreview(scan domain.AlbumScan, metadata []domain.Metadata) (PlanPrevi
 				return PlanPreview{}, fmt.Errorf("inspect target file %q: %w", target, err)
 			}
 		}
+		if normalizedPath(audio.Path) != normalizedPath(target) {
+			renames++
+		}
 		items[index] = domain.PlanItem{
 			SourcePath: audio.Path,
 			TargetPath: target,
@@ -53,7 +57,7 @@ func createPreview(scan domain.AlbumScan, metadata []domain.Metadata) (PlanPrevi
 			Metadata:   track,
 		}
 	}
-	return PlanPreview{Directory: scan.Directory, Items: items}, nil
+	return PlanPreview{Directory: scan.Directory, Items: items, RenameFiles: renames}, nil
 }
 
 func sanitizeFilename(value string) string {

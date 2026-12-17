@@ -44,49 +44,49 @@ func TestAlbumOptionsApplyExplicitFalseAndZero(t *testing.T) {
 	); err != nil {
 		t.Fatal(err)
 	}
-	options := newOptions(domain.DefaultMetadataConfig())
+	options := newOptions(config.DefaultSettings())
 	options.Cover = true
-	options.Metadata.CoverCompressResolution = 1000
-	actual, err := config.ResolveAlbum(directory, options.RuntimeAlbumOptions)
+	options.Settings.CoverCompressResolution = 1000
+	actual, err := config.ResolveAlbum(directory, options.runtime())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if actual.Interactive ||
 		actual.Cover ||
-		!actual.Metadata.LyricEnabled ||
-		actual.Metadata.Lyric.Type != domain.LyricMixed ||
-		actual.Metadata.Lyric.Time ||
-		actual.Metadata.CoverCompressResolution != 0 {
+		!actual.LyricEnabled ||
+		actual.Lyric.Type != domain.LyricMixed ||
+		actual.Lyric.Time ||
+		actual.CoverCompressResolution != 0 {
 		t.Fatalf("ResolveAlbum() ignored explicit false/zero: %#v", actual)
 	}
 }
 
 func TestCLISeparatesLyricPreferenceFromRunFlag(t *testing.T) {
-	stored := domain.DefaultMetadataConfig()
+	stored := config.DefaultSettings()
 	stored.LyricEnabled = false
 	options := newOptions(stored)
-	if options.Metadata.LyricEnabled || options.lyricPreference {
+	if options.Lyric || options.Settings.LyricEnabled {
 		t.Fatalf("newOptions() enabled lyrics: %#v", options)
 	}
-	if config.RuntimeMetadata(options.Metadata).Lyric != nil {
+	if options.runtime().Metadata().Lyric != nil {
 		t.Fatal("runtime config kept disabled lyric preferences")
 	}
-	options.Metadata.LyricEnabled = true
-	runtimeConfig := config.RuntimeMetadata(options.Metadata)
-	if !runtimeConfig.LyricEnabled || runtimeConfig.Lyric == nil {
+	options.Lyric = true
+	runtimeConfig := options.runtime().Metadata()
+	if runtimeConfig.Lyric == nil {
 		t.Fatal("runtime config ignored --lyric")
 	}
-	persistedConfig := options.persistedConfig()
-	if persistedConfig.LyricEnabled || persistedConfig.Lyric == nil {
+	persistedConfig := options.Settings
+	if persistedConfig.LyricEnabled || persistedConfig.Lyric != stored.Lyric {
 		t.Fatal("running with --lyric changed the persisted GUI preference")
 	}
 
 	stored.LyricEnabled = true
 	options = newOptions(stored)
-	if options.Metadata.LyricEnabled || !options.lyricPreference {
+	if options.Lyric || !options.Settings.LyricEnabled {
 		t.Fatalf("newOptions() reused stored preference as a run flag: %#v", options)
 	}
-	if !options.persistedConfig().LyricEnabled {
+	if !options.Settings.LyricEnabled {
 		t.Fatal("persisted lyric preference was lost")
 	}
 }

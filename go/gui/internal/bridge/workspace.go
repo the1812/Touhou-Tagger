@@ -30,7 +30,7 @@ func (service *WorkspaceService) ScanWorkspace(
 	ctx context.Context,
 	directory string,
 ) (WorkspaceSummary, error) {
-	album, err := application.OpenAlbum(ctx, directory, config.RuntimeAlbumOptions{Metadata: service.runtime.getConfig()})
+	album, err := application.OpenAlbum(ctx, directory, config.RuntimeOptions{StoredSettings: service.runtime.getConfig()})
 	if err != nil {
 		return WorkspaceSummary{}, err
 	}
@@ -38,7 +38,7 @@ func (service *WorkspaceService) ScanWorkspace(
 		return WorkspaceSummary{}, err
 	}
 	scan := album.Scan
-	effectiveSource := album.Options.Metadata.Source
+	effectiveSource := album.Options.Source
 	name := album.Name
 	service.planner.discardOwner("workspace")
 	summary := WorkspaceSummary{
@@ -75,7 +75,7 @@ func (service *WorkspaceService) SearchAlbums(
 	sourceName string,
 ) ([]AlbumCandidate, error) {
 	stored := service.runtime.getConfig()
-	resolved, err := config.ResolveAlbum(directory, config.RuntimeAlbumOptions{Metadata: stored})
+	resolved, err := config.ResolveAlbum(directory, config.RuntimeOptions{StoredSettings: stored})
 	if err != nil {
 		return nil, err
 	}
@@ -160,9 +160,9 @@ func coverStatus(path string) CoverStatus {
 		Valid:    true,
 		FileName: filepath.Base(path),
 	}
-	data, err := os.ReadFile(path)
+	data, err := application.ReadLocalCover(path)
 	if err == nil {
-		_, _, err = decodeCover(data)
+		err = application.InspectCover(data).Err
 	}
 	if err != nil {
 		issue := errorIssue("invalid-cover", fmt.Sprintf("本地封面无法读取或解码：%v", err))

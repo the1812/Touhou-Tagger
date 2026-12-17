@@ -30,11 +30,11 @@ type DumpResult struct {
 }
 
 func (service *DumpService) Scan(ctx context.Context, directory string) (DumpSummary, error) {
-	album, err := application.OpenAlbum(ctx, directory, config.RuntimeAlbumOptions{Metadata: service.runtime.getConfig()})
+	album, err := application.OpenAlbum(ctx, directory, config.RuntimeOptions{StoredSettings: service.runtime.getConfig()})
 	if err != nil {
 		return DumpSummary{}, err
 	}
-	applicationService, err := service.runtime.serviceWithConfig(album.Options.Metadata, nil)
+	applicationService, err := service.runtime.serviceWithConfig(album.Options.Metadata(), nil)
 	if err != nil {
 		return DumpSummary{}, err
 	}
@@ -67,11 +67,11 @@ func (service *DumpService) Extract(directory, path string) (DumpResult, error) 
 		return DumpResult{}, err
 	}
 	defer finish()
-	album, err := application.OpenAlbum(ctx, directory, config.RuntimeAlbumOptions{Metadata: service.runtime.getConfig()})
+	album, err := application.OpenAlbum(ctx, directory, config.RuntimeOptions{StoredSettings: service.runtime.getConfig()})
 	if err != nil {
 		return DumpResult{}, err
 	}
-	applicationService, err := service.runtime.serviceWithConfig(album.Options.Metadata, nil)
+	applicationService, err := service.runtime.serviceWithConfig(album.Options.Metadata(), nil)
 	if err != nil {
 		return DumpResult{}, err
 	}

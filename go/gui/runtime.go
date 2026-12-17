@@ -10,16 +10,18 @@ import (
 
 func runtimeOptions(
 	coverProcessor tagio.CoverProcessor,
-) (bridge.ServiceFactory, []bridge.SourceOption) {
+) (bridge.ServiceFactory, []bridge.SourceOption, error) {
+	baseService, err := bootstrap.NewService(bootstrap.Options{
+		CoverProcessor: coverProcessor,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
 	factory := func(
 		config domain.MetadataConfig,
 		events application.EventSink,
 	) (*application.Service, error) {
-		return bootstrap.NewService(bootstrap.Options{
-			Config:         config,
-			Events:         events,
-			CoverProcessor: coverProcessor,
-		})
+		return baseService.With(config, events), nil
 	}
 	return factory, []bridge.SourceOption{
 		{Value: "thb-wiki", Label: "THBWiki", SupportsSearch: true},
@@ -27,5 +29,5 @@ func runtimeOptions(
 		{Value: "music-brainz", Label: "MusicBrainz", SupportsSearch: true},
 		{Value: "discogs", Label: "Discogs", SupportsSearch: true},
 		{Value: "local-json", Label: "本地 metadata.json", SupportsSearch: false},
-	}
+	}, nil
 }

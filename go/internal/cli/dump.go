@@ -19,12 +19,12 @@ func (runner *Runner) dumpDirectory(ctx context.Context, directory string, batch
 	if err := runner.reportProgress(domain.ProgressEvent{Stage: domain.StageScan, Directory: directory}); err != nil {
 		return err
 	}
-	album, err := application.OpenAlbum(ctx, directory, runner.options.RuntimeAlbumOptions)
+	album, err := application.OpenAlbum(ctx, directory, runner.options.runtime())
 	if err != nil {
 		return err
 	}
 	options := album.Options
-	service, err := runner.service(options.Metadata)
+	service, err := runner.service(options.Metadata())
 	if err != nil {
 		return err
 	}

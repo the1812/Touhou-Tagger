@@ -1,21 +1,21 @@
 import { defineStore } from 'pinia'
 import { computed, ref, toRaw, watch } from 'vue'
 
-import { getApi, type Capabilities, type MetadataConfig } from '../../../../shared/api'
+import { getApi, type Capabilities, type StoredSettings } from '../../../../shared/api'
 import { t } from '../../../../shared/i18n'
 import { useNotificationsStore } from '../notifications'
 import { validateSettings } from './validation'
 
-const settingsEqual = (left?: MetadataConfig, right?: MetadataConfig) =>
+const settingsEqual = (left?: StoredSettings, right?: StoredSettings) =>
   Boolean(left && right && JSON.stringify(left) === JSON.stringify(right))
 
-const cloneSettings = (settings: MetadataConfig) => structuredClone(toRaw(settings))
+const cloneSettings = (settings: StoredSettings) => structuredClone(toRaw(settings))
 
 const autoSaveDelay = 400
 
 export const useSettingsStore = defineStore('settings', () => {
-  const saved = ref<MetadataConfig>()
-  const draft = ref<MetadataConfig>()
+  const saved = ref<StoredSettings>()
+  const draft = ref<StoredSettings>()
   const capabilities = ref<Capabilities>()
   const loading = ref(false)
   const saving = ref(false)

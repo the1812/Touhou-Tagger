@@ -1,21 +1,13 @@
 package application
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"os"
 	"path/filepath"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
-	_ "golang.org/x/image/bmp"
-	_ "golang.org/x/image/tiff"
-	_ "golang.org/x/image/webp"
 )
 
 type DumpOptions struct {
@@ -48,31 +40,26 @@ func (service *Service) saveDump(ctx context.Context, scan domain.AlbumScan, dum
 		output = filepath.Join(scan.Directory, "metadata.json")
 	}
 	for _, audio := range scan.AudioFiles {
-		if normalizedPath(output) == normalizedPath(audio.Path) {
+		if pathKey(output) == pathKey(audio.Path) {
 			return fmt.Errorf("metadata output cannot replace audio file %q", audio.Path)
 		}
 	}
-	expected, err := captureOwnedFile(output)
-	if err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("inspect metadata output %q: %w", output, err)
-	}
 	cover := dump.Cover()
 	var coverPath string
-	var coverState ownedFileState
 	if options.Cover && len(cover) > 0 {
-		coverPath, err = CoverPath(filepath.Dir(output), cover)
-		if err != nil {
-			return err
+		info := InspectCover(cover)
+		if info.Err != nil {
+			return info.Err
 		}
-		if normalizedPath(output) == normalizedPath(coverPath) {
+		coverPath = info.path(filepath.Dir(output))
+		if pathKey(output) == pathKey(coverPath) {
 			return fmt.Errorf("metadata and cover output paths must differ: %q", output)
 		}
-		coverState, err = captureOwnedFile(coverPath)
-		if err != nil && !os.IsNotExist(err) {
-			return err
-		}
 	}
-	if err := writeDumpFile(ctx, output, dump.JSON, expected); err != nil {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := os.WriteFile(output, dump.JSON, 0o644); err != nil {
 		return fmt.Errorf("write metadata.json: %w", err)
 	}
 	if options.Debug {
@@ -85,8 +72,11 @@ func (service *Service) saveDump(ctx context.Context, scan domain.AlbumScan, dum
 		}
 	}
 	if coverPath != "" {
-		if err := writeDumpFile(ctx, coverPath, cover, coverState); err != nil {
+		if err := ctx.Err(); err != nil {
 			return err
+		}
+		if err := os.WriteFile(coverPath, cover, 0o644); err != nil {
+			return fmt.Errorf("write cover %q: %w", coverPath, err)
 		}
 	}
 	if err := service.emit(domain.ProgressEvent{
@@ -98,41 +88,4 @@ func (service *Service) saveDump(ctx context.Context, scan domain.AlbumScan, dum
 		return err
 	}
 	return nil
-}
-
-func SaveCover(directory string, cover []byte) (string, error) {
-	path, err := CoverPath(directory, cover)
-	if err != nil {
-		return "", err
-	}
-	return SaveCoverAt(path, cover)
-}
-
-func SaveCoverAt(path string, cover []byte) (string, error) {
-	if err := os.WriteFile(path, cover, 0o644); err != nil {
-		return "", fmt.Errorf("write cover %q: %w", path, err)
-	}
-	return path, nil
-}
-
-func SaveCoverNew(directory string, cover []byte) (string, error) {
-	path, err := CoverPath(directory, cover)
-	if err != nil {
-		return "", err
-	}
-	if err := writeNewFile(path, cover, 0o644); err != nil {
-		return "", fmt.Errorf("write new cover %q: %w", path, err)
-	}
-	return path, nil
-}
-
-func CoverPath(directory string, cover []byte) (string, error) {
-	_, format, err := image.DecodeConfig(bytes.NewReader(cover))
-	if err != nil {
-		return "", fmt.Errorf("detect cover image format: %w", err)
-	}
-	if format == "jpeg" {
-		format = "jpg"
-	}
-	return filepath.Join(directory, "cover."+format), nil
 }

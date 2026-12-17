@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/application"
-	"github.com/the1812/Touhou-Tagger/go/internal/config"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 	"github.com/the1812/Touhou-Tagger/go/internal/source"
 	"github.com/the1812/Touhou-Tagger/go/internal/source/discogs"
@@ -34,7 +33,6 @@ type Options struct {
 }
 
 func NewService(options Options) (*application.Service, error) {
-	runtimeConfig := config.RuntimeMetadata(options.Config)
 	sources := options.Sources
 	if sources == nil {
 		client := options.Client
@@ -69,7 +67,7 @@ func NewService(options Options) (*application.Service, error) {
 		}
 	}
 	return &application.Service{
-		Config:         runtimeConfig,
+		Config:         options.Config,
 		Events:         options.Events,
 		CoverProcessor: options.CoverProcessor,
 		Sources:        sources,

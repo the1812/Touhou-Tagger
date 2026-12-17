@@ -30,8 +30,8 @@ type AlbumOverrides struct {
 	Retry                   *int     `json:"retry,omitempty"`
 }
 
-type RuntimeAlbumOptions struct {
-	Metadata         domain.MetadataConfig
+type RuntimeOptions struct {
+	StoredSettings
 	DefaultAlbumHint string
 	Interactive      bool
 	Cover            bool
@@ -54,61 +54,54 @@ func LoadAlbum(directory string) (AlbumOverrides, error) {
 
 func ResolveAlbum(
 	directory string,
-	base RuntimeAlbumOptions,
-) (RuntimeAlbumOptions, error) {
+	base RuntimeOptions,
+) (RuntimeOptions, error) {
 	album, err := LoadAlbum(directory)
 	if err != nil {
-		return RuntimeAlbumOptions{}, err
-	}
-	metadata := base.Metadata
-	lyric := domain.DefaultLyricConfig()
-	if metadata.Lyric != nil {
-		lyric = *metadata.Lyric
+		return RuntimeOptions{}, err
 	}
 	if album.Source != nil {
-		metadata.Source = *album.Source
+		base.Source = *album.Source
 	}
 	if album.Lyric != nil {
-		metadata.LyricEnabled = *album.Lyric
+		base.LyricEnabled = *album.Lyric
 	}
 	if album.LyricType != nil {
-		lyric.Type = domain.LyricType(*album.LyricType)
+		base.Lyric.Type = domain.LyricType(*album.LyricType)
 	}
 	if album.LyricOutput != nil {
-		lyric.Output = domain.LyricOutput(*album.LyricOutput)
+		base.Lyric.Output = domain.LyricOutput(*album.LyricOutput)
 	}
 	if album.LyricTime != nil {
-		lyric.Time = *album.LyricTime
+		base.Lyric.Time = *album.LyricTime
 	}
 	if album.LyricCacheSize != nil {
-		lyric.MaxCacheSize = *album.LyricCacheSize
+		base.Lyric.MaxCacheSize = *album.LyricCacheSize
 	}
 	if album.TranslationSeparator != nil {
-		lyric.TranslationSeparator = *album.TranslationSeparator
+		base.Lyric.TranslationSeparator = *album.TranslationSeparator
 	}
 	if album.CommentLanguage != nil {
-		metadata.CommentLanguage = *album.CommentLanguage
+		base.CommentLanguage = *album.CommentLanguage
 	}
 	if album.CoverCompressSize != nil {
-		metadata.CoverCompressSize = *album.CoverCompressSize
+		base.CoverCompressSize = *album.CoverCompressSize
 	}
 	if album.CoverCompressResolution != nil {
-		metadata.CoverCompressResolution = *album.CoverCompressResolution
+		base.CoverCompressResolution = *album.CoverCompressResolution
 	}
 	if album.Separator != nil {
-		metadata.Separator = *album.Separator
+		base.Separator = *album.Separator
 	}
 	if album.Timeout != nil {
-		metadata.Timeout = *album.Timeout
+		base.Timeout = *album.Timeout
 	}
 	if album.Retry != nil {
-		metadata.Retry = *album.Retry
+		base.Retry = *album.Retry
 	}
-	metadata.Lyric = &lyric
-	if err := ValidateMetadata(metadata); err != nil {
-		return RuntimeAlbumOptions{}, fmt.Errorf("validate album config: %w", err)
+	if err := ValidateSettings(base.StoredSettings); err != nil {
+		return RuntimeOptions{}, fmt.Errorf("validate album config: %w", err)
 	}
-	base.Metadata = metadata
 	if album.DefaultAlbumHint != "" {
 		base.DefaultAlbumHint = album.DefaultAlbumHint
 	}

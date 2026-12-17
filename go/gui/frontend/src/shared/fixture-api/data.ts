@@ -8,7 +8,7 @@ import type {
   Capabilities,
   PlanItemPreview,
   PlanPreview,
-  MetadataConfig,
+  StoredSettings,
   WorkspaceSummary,
 } from '../api/types'
 import { LyricOutput, LyricType } from '../api/types'
@@ -40,7 +40,7 @@ export const capabilities: Capabilities = {
   ],
 }
 
-export const defaultSettings: MetadataConfig = {
+export const defaultSettings: StoredSettings = {
   source: 'thb-wiki',
   commentLanguage: 'eng',
   separator: ' / ',
@@ -146,7 +146,6 @@ const planItem = (track: AlbumFixture['tracks'][number], index: number): PlanIte
 
 export const createPlan = (
   candidateId: string,
-  revision = 1,
   album?: AlbumMetadata,
   items?: PlanItemPreview[],
   saveCover?: boolean,
@@ -158,7 +157,6 @@ export const createPlan = (
 
   return {
     planId: 'fixture-plan',
-    revision,
     directory: fixtureDirectory,
     album: album ?? albumMetadata(fixture),
     cover: hasCover

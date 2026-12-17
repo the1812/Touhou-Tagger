@@ -29,7 +29,7 @@ func (err *FileConflictError) Error() string {
 	if err.OtherPath != "" {
 		return fmt.Sprintf("target filename conflict: %q and %q", err.OtherPath, err.Path)
 	}
-	return fmt.Sprintf("target file already exists: %q", err.Path)
+	return fmt.Sprintf("target path already exists: %q", err.Path)
 }
 
 type ParseKind int

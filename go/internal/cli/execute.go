@@ -11,7 +11,6 @@ import (
 	"github.com/the1812/Touhou-Tagger/go/internal/bootstrap"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 	"github.com/the1812/Touhou-Tagger/go/internal/imagecodec"
-	"github.com/the1812/Touhou-Tagger/go/internal/source/thbwiki"
 )
 
 func Execute(ctx context.Context, args []string, build BuildInfo) error {
@@ -19,16 +18,16 @@ func Execute(ctx context.Context, args []string, build BuildInfo) error {
 	if err != nil {
 		return fmt.Errorf("initialize WASM image pipeline: %w", err)
 	}
+	baseService, err := bootstrap.NewService(bootstrap.Options{CoverProcessor: codec})
+	if err != nil {
+		return errors.Join(err, codec.Close(context.WithoutCancel(ctx)))
+	}
 	runner := &Runner{
 		terminal: terminal{input: bufio.NewReader(os.Stdin), output: os.Stdout, errors: os.Stderr},
 		build:    build,
 	}
-	var lyrics thbwiki.LyricsCache
 	runner.service = func(metadata domain.MetadataConfig) (*application.Service, error) {
-		return bootstrap.NewService(bootstrap.Options{
-			Config: metadata, CoverProcessor: codec, LyricsCache: &lyrics,
-			Events: runner.reportProgress,
-		})
+		return baseService.With(metadata, runner.reportProgress), nil
 	}
 	command, err := runner.command(ctx)
 	if err != nil {

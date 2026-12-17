@@ -98,7 +98,6 @@ type PlanOptions struct {
 
 type PlanPreview struct {
 	PlanID     string            `json:"planId"`
-	Revision   int               `json:"revision"`
 	Directory  string            `json:"directory"`
 	Album      AlbumMetadata     `json:"album"`
 	Source     string            `json:"source"`

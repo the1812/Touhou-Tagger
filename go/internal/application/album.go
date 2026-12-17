@@ -10,11 +10,11 @@ import (
 
 type Album struct {
 	Scan    domain.AlbumScan
-	Options config.RuntimeAlbumOptions
+	Options config.RuntimeOptions
 	Name    string
 }
 
-func OpenAlbum(ctx context.Context, directory string, base config.RuntimeAlbumOptions) (Album, error) {
+func OpenAlbum(ctx context.Context, directory string, base config.RuntimeOptions) (Album, error) {
 	scan, err := filesystem.ScanAlbum(ctx, directory)
 	if err != nil {
 		return Album{}, err
@@ -24,7 +24,7 @@ func OpenAlbum(ctx context.Context, directory string, base config.RuntimeAlbumOp
 		return Album{}, err
 	}
 	if scan.MetadataPath != "" {
-		resolved.Metadata.Source = "local-json"
+		resolved.Source = "local-json"
 	}
 	return Album{Scan: scan, Options: resolved, Name: albumName(scan.Directory, resolved.DefaultAlbumHint)}, nil
 }

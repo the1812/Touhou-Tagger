@@ -27,37 +27,37 @@ func (service *SettingsService) GetCapabilities() Capabilities {
 	}
 }
 
-func (service *SettingsService) LoadSettings() (domain.MetadataConfig, error) {
+func (service *SettingsService) LoadSettings() (config.StoredSettings, error) {
 	value, err := config.Load()
 	if err != nil {
-		return domain.MetadataConfig{}, err
+		return config.StoredSettings{}, err
 	}
 	value.Source = searchableSourceOrDefault(value.Source, service.runtime.getSources())
 	service.runtime.setConfig(value)
 	return value, nil
 }
 
-func (service *SettingsService) SaveSettings(value domain.MetadataConfig) (domain.MetadataConfig, error) {
+func (service *SettingsService) SaveSettings(value config.StoredSettings) (config.StoredSettings, error) {
 	if err := service.validate(value); err != nil {
-		return domain.MetadataConfig{}, err
+		return config.StoredSettings{}, err
 	}
 	if err := config.Save(value); err != nil {
-		return domain.MetadataConfig{}, err
+		return config.StoredSettings{}, err
 	}
 	service.runtime.setConfig(value)
 	return value, nil
 }
 
-func (service *SettingsService) ResetSettings() (domain.MetadataConfig, error) {
-	value := domain.DefaultMetadataConfig()
-	if err := config.Save(value); err != nil {
-		return domain.MetadataConfig{}, err
+func (service *SettingsService) ResetSettings() (config.StoredSettings, error) {
+	value, err := config.Reset()
+	if err != nil {
+		return config.StoredSettings{}, err
 	}
 	service.runtime.setConfig(value)
 	return value, nil
 }
 
-func (service *SettingsService) validate(value domain.MetadataConfig) error {
+func (service *SettingsService) validate(value config.StoredSettings) error {
 	if !service.runtime.searchableSource(value.Source) {
 		return fmt.Errorf("不支持的数据源 %q", value.Source)
 	}
@@ -70,7 +70,7 @@ func (service *SettingsService) validate(value domain.MetadataConfig) error {
 	if value.Lyric.MaxCacheSize < 1 || value.Lyric.MaxCacheSize > 10000 {
 		return fmt.Errorf("歌词缓存数量必须在 1 到 10000 之间")
 	}
-	return config.ValidateMetadata(value)
+	return config.ValidateSettings(value)
 }
 
 func searchableSourceOrDefault(value string, sources []SourceOption) string {

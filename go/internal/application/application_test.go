@@ -65,7 +65,7 @@ func TestPlanExecuteSupportsFilenameSwaps(t *testing.T) {
 	metadata[0].Lyric = "first lyric"
 	writer := &recordingWriter{}
 	service := Service{
-		Config:  domain.MetadataConfig{Lyric: &lyric, LyricEnabled: true},
+		Config:  domain.MetadataConfig{Lyric: &lyric},
 		Writers: tagio.Writers{domain.FormatMP3: writer},
 	}
 	plan, err := service.CreatePlan(context.Background(), scan, metadata, PlanOptions{Candidate: domain.AlbumCandidate{Source: "local-json"}})
@@ -99,7 +99,7 @@ func TestRenameTwoPhaseRestoresSwapAfterCommitFailure(t *testing.T) {
 			failed = true
 			return injected
 		}
-		return renameNoReplace(oldPath, newPath)
+		return os.Rename(oldPath, newPath)
 	}
 	err := renameTwoPhaseWith(items, rename)
 	if !errors.Is(err, injected) {
@@ -156,7 +156,7 @@ func TestPlanExecuteKeepsCompletedWritesOnFailure(t *testing.T) {
 	assertNoTemporaryFiles(t, directory)
 }
 
-func TestPlanExecuteDoesNotReplaceTargetCreatedAtRenameStage(t *testing.T) {
+func TestPlanExecuteReplacesTargetCreatedAtRenameStage(t *testing.T) {
 	directory := t.TempDir()
 	source := filepath.Join(directory, "01 Old.mp3")
 	target := filepath.Join(directory, "01 New.mp3")
@@ -187,52 +187,35 @@ func TestPlanExecuteDoesNotReplaceTargetCreatedAtRenameStage(t *testing.T) {
 	}
 
 	result, err := plan.Execute(context.Background(), service.Events)
-	if err == nil || result.Reusable {
-		t.Fatalf("PlanExecute() error = %v", err)
+	if err != nil || result.Written != 1 {
+		t.Fatalf("PlanExecute() = %#v, %v", result, err)
 	}
-	assertFileContent(t, target, "external target")
-	assertFileContent(t, source, "audio")
+	assertFileContent(t, target, "audio:New")
 	assertNoTemporaryFiles(t, directory)
 }
 
-func TestRenameRollbackDoesNotReplaceReappearedSource(t *testing.T) {
+func TestRenameRollbackRestoresReappearedSource(t *testing.T) {
 	directory := t.TempDir()
 	source := filepath.Join(directory, "A.mp3")
 	target := filepath.Join(directory, "B.mp3")
 	writeTestFile(t, source, "audio")
-	writeTestFile(t, target, "external target")
-	created := false
+	injected := errors.New("injected rename failure")
 	move := func(oldPath, newPath string) error {
-		if !created &&
-			strings.Contains(filepath.Base(oldPath), ".thtag-rename-") &&
-			newPath == source {
-			created = true
-			if err := os.WriteFile(source, []byte("external source"), 0o644); err != nil {
-				return err
-			}
+		if newPath == target {
+			writeTestFile(t, source, "external source")
+			return injected
 		}
-		return renameNoReplace(oldPath, newPath)
+		return os.Rename(oldPath, newPath)
 	}
 	err := renameTwoPhaseWith([]domain.PlanItem{{
 		SourcePath: source,
 		TargetPath: target,
 	}}, move)
-	if err == nil {
-		t.Fatal("renameTwoPhaseWith() unexpectedly replaced an external file")
+	if !errors.Is(err, injected) {
+		t.Fatalf("renameTwoPhaseWith() error = %v", err)
 	}
-	assertFileContent(t, source, "external source")
-	assertFileContent(t, target, "external target")
-	staged, globErr := filepath.Glob(filepath.Join(directory, ".thtag-rename-*"))
-	if globErr != nil {
-		t.Fatal(globErr)
-	}
-	if len(staged) != 1 {
-		t.Fatalf("staged files = %#v", staged)
-	}
-	assertFileContent(t, staged[0], "audio")
-	if !strings.Contains(err.Error(), filepath.Base(staged[0])) {
-		t.Fatalf("error does not identify retained staged file %q: %v", staged[0], err)
-	}
+	assertFileContent(t, source, "audio")
+	assertNoTemporaryFiles(t, directory)
 }
 
 func TestPlanExecuteAppliesCaseOnlyFilenameChanges(t *testing.T) {

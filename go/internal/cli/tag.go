@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/application"
-	"github.com/the1812/Touhou-Tagger/go/internal/config"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 )
 
@@ -14,7 +13,7 @@ func (runner *Runner) runTag(ctx context.Context) error {
 		return err
 	}
 	if runner.options.Debug {
-		if _, err := fmt.Fprintf(runner.output, "Touhou Tagger %s\nGo metadata config: %+v\n", runner.versionText(), config.RuntimeMetadata(runner.options.Metadata)); err != nil {
+		if _, err := fmt.Fprintf(runner.output, "Touhou Tagger %s\nGo metadata config: %+v\n", runner.versionText(), runner.options.runtime().Metadata()); err != nil {
 			return err
 		}
 	}
@@ -29,13 +28,13 @@ func (runner *Runner) tagDirectory(
 	if err := runner.reportProgress(domain.ProgressEvent{Stage: domain.StageScan, Directory: directory}); err != nil {
 		return err
 	}
-	album, err := application.OpenAlbum(ctx, directory, runner.options.RuntimeAlbumOptions)
+	album, err := application.OpenAlbum(ctx, directory, runner.options.runtime())
 	if err != nil {
 		return err
 	}
 	options := album.Options
 	options.Interactive = options.Interactive && !runner.options.NoInteractive
-	service, err := runner.service(options.Metadata)
+	service, err := runner.service(options.Metadata())
 	if err != nil {
 		return err
 	}
@@ -52,7 +51,7 @@ func (runner *Runner) tagDirectory(
 	}
 	candidate := domain.AlbumCandidate{ID: scan.MetadataPath, Name: albumName, Source: "local-json"}
 	if scan.MetadataPath == "" {
-		candidates, err := service.SearchCandidates(ctx, albumName, options.Metadata.Source, application.SearchOptions{})
+		candidates, err := service.SearchCandidates(ctx, albumName, options.Source, application.SearchOptions{})
 		if err != nil {
 			return err
 		}
@@ -72,21 +71,15 @@ func (runner *Runner) tagDirectory(
 	if candidate.Source == "local-json" && len(data.Metadata) > 0 {
 		candidate.Name = data.Metadata[0].Album
 	}
-	planOptions := application.PlanOptions{
-		Candidate: candidate, DefaultAlbumName: album.Name, DefaultSource: runner.defaultSource,
-	}
-	if options.Cover && len(data.Cover) > 0 {
-		path, err := application.CoverPath(directory, data.Cover)
-		if err != nil {
-			return err
+	draft := service.NewPlanDraft(ctx, album, candidate, data, runner.defaultSource)
+	for _, issue := range draft.Issues().Tracks {
+		if issue.Code == application.EmptyArtists {
+			if _, err := fmt.Fprintf(runner.errors, "警告：曲目 %d 没有艺术家。\n", issue.Index+1); err != nil {
+				return err
+			}
 		}
-		planOptions.Cover = &application.CoverOutput{Path: path, Data: data.Cover, Replace: true}
 	}
-	plan, err := service.CreatePlan(ctx, scan, data.Metadata, planOptions)
-	if err != nil {
-		return err
-	}
-	if _, err := plan.Execute(ctx, service.Events); err != nil {
+	if _, err := draft.Execute(ctx, service.Events); err != nil {
 		return err
 	}
 

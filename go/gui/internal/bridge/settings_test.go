@@ -3,6 +3,7 @@ package bridge
 import (
 	"testing"
 
+	"github.com/the1812/Touhou-Tagger/go/internal/config"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 )
 
@@ -11,7 +12,7 @@ func TestSettingsKeepDisabledLyricPreferences(t *testing.T) {
 		Value:          domain.DefaultMetadataSource,
 		SupportsSearch: true,
 	}}}}
-	value := domain.DefaultMetadataConfig()
+	value := config.DefaultSettings()
 	value.CommentLanguage = "zho"
 	value.Lyric.Type = domain.LyricMixed
 	value.Lyric.Time = false
@@ -22,7 +23,7 @@ func TestSettingsKeepDisabledLyricPreferences(t *testing.T) {
 	}
 	service.runtime.setConfig(value)
 	actual := service.runtime.getConfig()
-	if actual.LyricEnabled || actual.Lyric == nil {
+	if actual.LyricEnabled {
 		t.Fatalf("disabled lyrics: %#v", actual)
 	}
 	if actual.Lyric.Type != value.Lyric.Type || actual.Lyric.TranslationSeparator != " | " || actual.Lyric.MaxCacheSize != 32 {

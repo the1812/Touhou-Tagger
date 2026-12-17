@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,42 +36,119 @@ func Path() (string, error) {
 	}
 }
 
-func Load() (domain.MetadataConfig, error) {
-	defaults := domain.DefaultMetadataConfig()
-	path, err := Path()
-	if err != nil {
-		return defaults, err
+type StoredSettings struct {
+	domain.MetadataOptions
+	Lyric        domain.LyricConfig `json:"lyric"`
+	LyricEnabled bool               `json:"lyricEnabled"`
+}
+
+func DefaultSettings() StoredSettings {
+	return StoredSettings{
+		MetadataOptions: domain.DefaultMetadataConfig().MetadataOptions,
+		Lyric:           domain.DefaultLyricConfig(),
 	}
+}
+
+func (settings StoredSettings) Metadata() domain.MetadataConfig {
+	value := domain.MetadataConfig{MetadataOptions: settings.MetadataOptions}
+	if settings.LyricEnabled {
+		value.Lyric = &settings.Lyric
+	}
+	return value
+}
+
+func readSettings(path string) ([]byte, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		home, homeErr := os.UserHomeDir()
 		if homeErr != nil {
-			return defaults, fmt.Errorf("resolve legacy config path: %w", homeErr)
+			return nil, fmt.Errorf("resolve legacy config path: %w", homeErr)
 		}
 		data, err = os.ReadFile(filepath.Join(home, ".thtag.json"))
 	}
 	if errors.Is(err, os.ErrNotExist) {
-		return defaults, nil
+		return []byte("{}"), nil
 	}
 	if err != nil {
-		return defaults, fmt.Errorf("read config: %w", err)
+		return nil, fmt.Errorf("read config: %w", err)
 	}
-	if err := json.Unmarshal(data, &defaults); err != nil {
-		return defaults, &domain.ParseError{Kind: domain.ConfigData, Err: fmt.Errorf("parse config: %w", err)}
-	}
-	applyDefaults(&defaults)
-	return defaults, nil
+	return data, nil
 }
 
-func Save(value domain.MetadataConfig) error {
+func Load() (StoredSettings, error) {
+	settings := DefaultSettings()
+	path, err := Path()
+	if err != nil {
+		return settings, err
+	}
+	data, err := readSettings(path)
+	if err != nil {
+		return settings, err
+	}
+	if err := json.Unmarshal(data, &settings); err != nil {
+		return settings, &domain.ParseError{Kind: domain.ConfigData, Err: fmt.Errorf("parse config: %w", err)}
+	}
+	applyDefaults(&settings)
+	return settings, nil
+}
+
+func Save(value StoredSettings) error {
 	path, err := Path()
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(value, "", "  ")
+	previous, err := readSettings(path)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(previous, &fields); err != nil {
+		return &domain.ParseError{Kind: domain.ConfigData, Err: fmt.Errorf("parse config: %w", err)}
+	}
+	if fields == nil {
+		fields = make(map[string]json.RawMessage)
+	}
+	previousLyric := fields["lyric"]
+	if err := mergeSettings(&fields, value); err != nil {
+		return err
+	}
+	if len(previousLyric) > 0 && string(bytes.TrimSpace(previousLyric)) != "null" {
+		var lyric map[string]json.RawMessage
+		if err := json.Unmarshal(previousLyric, &lyric); err != nil {
+			return &domain.ParseError{Kind: domain.ConfigData, Err: fmt.Errorf("parse lyric settings: %w", err)}
+		}
+		if err := mergeSettings(&lyric, value.Lyric); err != nil {
+			return err
+		}
+		fields["lyric"], err = json.Marshal(lyric)
+		if err != nil {
+			return fmt.Errorf("encode lyric settings: %w", err)
+		}
+	}
+	data, err := json.MarshalIndent(fields, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode config: %w", err)
 	}
+	return writeSettingsFile(path, data)
+}
+
+func Reset() (StoredSettings, error) {
+	path, err := Path()
+	if err != nil {
+		return StoredSettings{}, err
+	}
+	value := DefaultSettings()
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return StoredSettings{}, fmt.Errorf("encode config: %w", err)
+	}
+	if err := writeSettingsFile(path, data); err != nil {
+		return StoredSettings{}, err
+	}
+	return value, nil
+}
+
+func writeSettingsFile(path string, data []byte) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
 	}
@@ -80,8 +158,16 @@ func Save(value domain.MetadataConfig) error {
 	return nil
 }
 
-func applyDefaults(value *domain.MetadataConfig) {
-	defaults := domain.DefaultMetadataConfig()
+func mergeSettings(fields *map[string]json.RawMessage, value any) error {
+	data, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Errorf("encode config: %w", err)
+	}
+	return json.Unmarshal(data, fields)
+}
+
+func applyDefaults(value *StoredSettings) {
+	defaults := DefaultSettings()
 	if value.Source == "" {
 		value.Source = defaults.Source
 	}
@@ -97,26 +183,21 @@ func applyDefaults(value *domain.MetadataConfig) {
 	if value.Retry <= 0 {
 		value.Retry = defaults.Retry
 	}
-	lyricDefaults := domain.DefaultLyricConfig()
-	if value.Lyric == nil {
-		value.Lyric = &lyricDefaults
-	} else {
-		if value.Lyric.Type == "" {
-			value.Lyric.Type = lyricDefaults.Type
-		}
-		if value.Lyric.Output == "" {
-			value.Lyric.Output = lyricDefaults.Output
-		}
-		if value.Lyric.TranslationSeparator == "" {
-			value.Lyric.TranslationSeparator = lyricDefaults.TranslationSeparator
-		}
-		if value.Lyric.MaxCacheSize <= 0 {
-			value.Lyric.MaxCacheSize = lyricDefaults.MaxCacheSize
-		}
+	if value.Lyric.Type == "" {
+		value.Lyric.Type = defaults.Lyric.Type
+	}
+	if value.Lyric.Output == "" {
+		value.Lyric.Output = defaults.Lyric.Output
+	}
+	if value.Lyric.TranslationSeparator == "" {
+		value.Lyric.TranslationSeparator = defaults.Lyric.TranslationSeparator
+	}
+	if value.Lyric.MaxCacheSize <= 0 {
+		value.Lyric.MaxCacheSize = defaults.Lyric.MaxCacheSize
 	}
 }
 
-func ValidateMetadata(value domain.MetadataConfig) error {
+func ValidateSettings(value StoredSettings) error {
 	if len(value.CommentLanguage) != 3 {
 		return fmt.Errorf("comment language must be a three-letter ISO-639-2 code")
 	}
@@ -131,12 +212,6 @@ func ValidateMetadata(value domain.MetadataConfig) error {
 	}
 	if value.Retry <= 0 {
 		return fmt.Errorf("retry must be positive")
-	}
-	if value.Lyric == nil && !value.LyricEnabled {
-		return nil
-	}
-	if value.Lyric == nil {
-		return fmt.Errorf("lyric preferences are required when lyrics are enabled")
 	}
 	if value.Lyric.Type != domain.LyricOriginal &&
 		value.Lyric.Type != domain.LyricTranslated &&
@@ -153,11 +228,4 @@ func ValidateMetadata(value domain.MetadataConfig) error {
 		return fmt.Errorf("lyric translation separator must not be empty")
 	}
 	return nil
-}
-
-func RuntimeMetadata(value domain.MetadataConfig) domain.MetadataConfig {
-	if !value.LyricEnabled {
-		value.Lyric = nil
-	}
-	return value
 }

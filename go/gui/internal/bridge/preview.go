@@ -4,17 +4,10 @@ import (
 	"bytes"
 	"fmt"
 	"image"
-	_ "image/gif"
-	_ "image/jpeg"
 	"image/png"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
-
-	_ "golang.org/x/image/bmp"
-	_ "golang.org/x/image/tiff"
-	_ "golang.org/x/image/webp"
 )
 
 func (backend *Backend) AssetHandler(next http.Handler) http.Handler {
@@ -38,40 +31,27 @@ func (backend *Backend) servePreview(response http.ResponseWriter, request *http
 		http.NotFound(response, request)
 		return
 	}
-	revision, err := strconv.Atoi(request.URL.Query().Get("revision"))
-	if err != nil || revision < 1 {
-		http.NotFound(response, request)
-		return
-	}
 	session := backend.plans.get(parts[2])
 	if session == nil {
 		http.NotFound(response, request)
 		return
 	}
-	cover := session.coverData(revision)
-	if len(cover) == 0 {
+	info := session.draft.Cover()
+	if !info.Available() {
 		http.NotFound(response, request)
 		return
 	}
-	cover, contentType, err := browserCover(cover)
+	cover, contentType, err := browserCover(info.Data, info.Format)
 	if err != nil {
 		http.NotFound(response, request)
 		return
 	}
 	response.Header().Set("Content-Type", contentType)
-	response.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
 	response.Header().Set("X-Content-Type-Options", "nosniff")
 	http.ServeContent(response, request, "cover", time.Time{}, bytes.NewReader(cover))
 }
 
-func browserCover(data []byte) ([]byte, string, error) {
-	config, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, "", fmt.Errorf("decode image: %w", err)
-	}
-	if config.Width < 1 || config.Height < 1 {
-		return nil, "", fmt.Errorf("image dimensions are invalid")
-	}
+func browserCover(data []byte, format string) ([]byte, string, error) {
 	if format != "tiff" {
 		return data, http.DetectContentType(data), nil
 	}
@@ -84,15 +64,4 @@ func browserCover(data []byte) ([]byte, string, error) {
 		return nil, "", fmt.Errorf("encode TIFF preview: %w", err)
 	}
 	return output.Bytes(), "image/png", nil
-}
-
-func decodeCover(data []byte) (int, int, error) {
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return 0, 0, fmt.Errorf("decode image: %w", err)
-	}
-	if config.Width < 1 || config.Height < 1 {
-		return 0, 0, fmt.Errorf("image dimensions are invalid")
-	}
-	return config.Width, config.Height, nil
 }

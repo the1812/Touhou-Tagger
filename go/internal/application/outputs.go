@@ -1,7 +1,6 @@
 package application
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,26 +34,24 @@ type PlanOutputConflict struct {
 	Err    error
 }
 
-type PlanOutputConflictError struct {
-	Kind string
-	Err  error
+func (conflict *PlanOutputConflict) Error() string {
+	switch conflict.Kind {
+	case OutputConflictExists:
+		return fmt.Sprintf("output path already exists: %q", conflict.Output.Path)
+	case OutputConflictDuplicate:
+		return fmt.Sprintf("output file conflict: tracks %d and %d both target %q",
+			conflict.Other.ItemIndex+1, conflict.Output.ItemIndex+1, conflict.Output.Path)
+	default:
+		return fmt.Sprintf("inspect output file %q: %v", conflict.Output.Path, conflict.Err)
+	}
 }
 
-func (err *PlanOutputConflictError) Error() string {
-	return err.Err.Error()
-}
-
-func (err *PlanOutputConflictError) Unwrap() error {
-	return err.Err
-}
-
-func PlanOutputsChanged(err error) bool {
-	var conflict *PlanOutputConflictError
-	return errors.As(err, &conflict)
+func (conflict *PlanOutputConflict) Unwrap() error {
+	return conflict.Err
 }
 
 func lyricOutputs(plan PlanPreview, config domain.MetadataConfig) []PlanOutput {
-	if !config.LyricEnabled || config.Lyric == nil || config.Lyric.Output != domain.LyricLRC {
+	if config.Lyric == nil || config.Lyric.Output != domain.LyricLRC {
 		return nil
 	}
 	outputs := make([]PlanOutput, 0, len(plan.Items))
@@ -102,34 +99,6 @@ func InspectPlanOutputs(outputs []PlanOutput) []PlanOutputConflict {
 		}
 	}
 	return conflicts
-}
-
-func validatePlanOutputs(outputs []PlanOutput) error {
-	conflicts := InspectPlanOutputs(outputs)
-	if len(conflicts) == 0 {
-		return nil
-	}
-	conflict := conflicts[0]
-	switch conflict.Kind {
-	case OutputConflictExists:
-		return &PlanOutputConflictError{Kind: conflict.Kind, Err: fmt.Errorf(
-			"output file already exists: %q",
-			conflict.Output.Path,
-		)}
-	case OutputConflictDuplicate:
-		return &PlanOutputConflictError{Kind: conflict.Kind, Err: fmt.Errorf(
-			"output file conflict: tracks %d and %d both target %q",
-			conflict.Other.ItemIndex+1,
-			conflict.Output.ItemIndex+1,
-			conflict.Output.Path,
-		)}
-	default:
-		return &PlanOutputConflictError{Kind: conflict.Kind, Err: fmt.Errorf(
-			"inspect output file %q: %w",
-			conflict.Output.Path,
-			conflict.Err,
-		)}
-	}
 }
 
 func LRCPath(audioPath string) string {

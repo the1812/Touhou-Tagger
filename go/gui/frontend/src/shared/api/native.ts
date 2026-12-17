@@ -13,7 +13,6 @@ import type {
   BatchPreview,
   Capabilities,
   GUIApi,
-  MetadataConfig,
   WriteOperationProgress,
   WorkspaceWriteOperationResult,
   BatchRunResult,
@@ -72,9 +71,9 @@ export const nativeApi: GUIApi = {
   async cancelBatch(operationId) {
     await BatchService.CancelBatch(operationId)
   },
-  loadSettings: async () => (await SettingsService.LoadSettings()) as MetadataConfig,
-  saveSettings: async settings => (await SettingsService.SaveSettings(settings)) as MetadataConfig,
-  resetSettings: async () => (await SettingsService.ResetSettings()) as MetadataConfig,
+  loadSettings: () => SettingsService.LoadSettings(),
+  saveSettings: settings => SettingsService.SaveSettings(settings),
+  resetSettings: () => SettingsService.ResetSettings(),
   onProgress(handler) {
     return Events.On('gui:write-operation-progress', event =>
       handler(event.data as WriteOperationProgress),

@@ -41,7 +41,6 @@ export const fixtureWorkspaceApi: WorkspaceApi = {
     await wait(120)
     fixtureState.activePlan = createPlan(
       fixtureState.activeCandidateId,
-      fixtureState.activePlan.revision + 1,
       clone(album),
       fixtureState.activePlan.items,
       fixtureState.activePlan.options.saveCover,
@@ -64,7 +63,6 @@ export const fixtureWorkspaceApi: WorkspaceApi = {
     })
     fixtureState.activePlan = createPlan(
       fixtureState.activeCandidateId,
-      fixtureState.activePlan.revision + 1,
       fixtureState.activePlan.album,
       items,
       fixtureState.activePlan.options.saveCover,
@@ -76,7 +74,6 @@ export const fixtureWorkspaceApi: WorkspaceApi = {
     await wait(120)
     fixtureState.activePlan = createPlan(
       fixtureState.activeCandidateId,
-      fixtureState.activePlan.revision + 1,
       fixtureState.activePlan.album,
       fixtureState.activePlan.items,
       enabled,
@@ -97,7 +94,6 @@ export const fixtureWorkspaceApi: WorkspaceApi = {
         const renamed = fixtureState.activePlan.options.renameFiles
         fixtureState.activePlan = {
           ...fixtureState.activePlan,
-          revision: fixtureState.activePlan.revision + 1,
           items: fixtureState.activePlan.items.map(item => ({
             ...item,
             sourceName: item.targetName,

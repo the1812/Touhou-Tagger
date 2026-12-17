@@ -9,7 +9,7 @@ import type {
   AlbumMetadata,
   TrackMetadata,
   PlanPreview,
-  MetadataConfig,
+  StoredSettings,
   WorkspaceSummary,
   DumpSummary,
   DumpResult,
@@ -17,9 +17,9 @@ import type {
 
 export interface SettingsApi {
   getCapabilities(): Promise<Capabilities>
-  loadSettings(): Promise<MetadataConfig>
-  saveSettings(settings: MetadataConfig): Promise<MetadataConfig>
-  resetSettings(): Promise<MetadataConfig>
+  loadSettings(): Promise<StoredSettings>
+  saveSettings(settings: StoredSettings): Promise<StoredSettings>
+  resetSettings(): Promise<StoredSettings>
 }
 
 export interface WorkspaceApi {

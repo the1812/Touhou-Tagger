@@ -41,7 +41,7 @@ func DescribeError(err error) ErrorInfo {
 	info := ErrorInfo{Code: "unknown", Message: err.Error(), Details: err.Error()}
 	var mismatch *domain.TrackCountMismatchError
 	var conflict *domain.FileConflictError
-	var output *application.PlanOutputConflictError
+	var output *application.PlanOutputConflict
 	var status *source.HTTPStatusError
 	var parse *domain.ParseError
 	var certificate *tls.CertificateVerificationError

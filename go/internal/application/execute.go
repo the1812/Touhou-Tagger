@@ -25,20 +25,14 @@ func (plan *Plan) Execute(ctx context.Context, events EventSink) (ExecutionResul
 	if err := ctx.Err(); err != nil {
 		return result, err
 	}
-	if err := validatePlanOutputs(plan.preview.Outputs); err != nil {
+	if err := plan.preview.Issues.Err(); err != nil {
 		return result, err
 	}
 	if err := plan.tag(ctx, &result, events); err != nil {
 		return result, err
 	}
 	if cover := plan.options.Cover; cover != nil {
-		var err error
-		if cover.Replace {
-			_, err = SaveCoverAt(cover.Path, cover.Data)
-		} else {
-			err = writeNewFile(cover.Path, cover.Data, 0o644)
-		}
-		if err != nil {
+		if err := os.WriteFile(cover.Path, cover.Data, 0o644); err != nil {
 			return result, fmt.Errorf("write cover %q: %w", cover.Path, err)
 		}
 		result.CoverPath = cover.Path
@@ -75,7 +69,7 @@ func (plan *Plan) tag(ctx context.Context, result *ExecutionResult, events Event
 			return fmt.Errorf("%w: no tag writer registered for %s file %q", domain.ErrUnsupportedFormat, item.Format, item.SourcePath)
 		}
 	}
-	if err := plan.prepareCovers(ctx, items, events); err != nil {
+	if err := plan.prepareCover(ctx, items, events); err != nil {
 		return err
 	}
 	if err := events.emit(domain.ProgressEvent{
@@ -91,11 +85,7 @@ func (plan *Plan) tag(ctx context.Context, result *ExecutionResult, events Event
 		return err
 	}
 	result.PathsUpdated = true
-	for _, item := range items {
-		if normalizedPath(item.SourcePath) != normalizedPath(item.TargetPath) {
-			result.Renamed++
-		}
-	}
+	result.Renamed = plan.preview.RenameFiles
 	outputs := make(map[int]string)
 	for _, output := range plan.preview.Outputs {
 		if output.Kind == OutputLRC {
@@ -134,31 +124,23 @@ func (plan *Plan) tag(ctx context.Context, result *ExecutionResult, events Event
 	return err
 }
 
-func (plan *Plan) prepareCovers(ctx context.Context, items []domain.PlanItem, events EventSink) error {
-	if plan.config.CoverCompressSize <= 0 {
+func (plan *Plan) prepareCover(ctx context.Context, items []domain.PlanItem, events EventSink) error {
+	if !plan.preview.CompressCover {
 		return nil
 	}
-	threshold := int64(plan.config.CoverCompressSize * 1024 * 1024)
+	if plan.coverProcessor == nil {
+		return fmt.Errorf("cover exceeds compression threshold but image codec is unavailable")
+	}
+	directory := plan.preview.Directory
+	if err := events.emit(domain.ProgressEvent{Stage: domain.StageCompress, Directory: directory, Path: directory}); err != nil {
+		return err
+	}
+	cover, err := plan.coverProcessor.Compress(ctx, items[0].Metadata.CoverImage, domain.CoverOptions{MaxDimension: plan.config.CoverCompressResolution})
+	if err != nil {
+		return fmt.Errorf("compress cover for %q: %w", directory, err)
+	}
 	for index := range items {
-		item := &items[index]
-		if int64(len(item.Metadata.CoverImage)) <= threshold {
-			continue
-		}
-		if plan.coverProcessor == nil {
-			return fmt.Errorf("cover exceeds compression threshold but image codec is unavailable")
-		}
-		if err := events.emit(domain.ProgressEvent{
-			Stage: domain.StageCompress, Directory: plan.preview.Directory, Path: item.SourcePath,
-		}); err != nil {
-			return err
-		}
-		cover, err := plan.coverProcessor.Compress(ctx, item.Metadata.CoverImage, domain.CoverOptions{
-			MaxDimension: plan.config.CoverCompressResolution,
-		})
-		if err != nil {
-			return fmt.Errorf("compress cover for %q: %w", item.SourcePath, err)
-		}
-		item.Metadata.CoverImage = cover
+		items[index].Metadata.CoverImage = cover
 	}
 	return ctx.Err()
 }

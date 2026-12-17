@@ -31,7 +31,10 @@ func main() {
 	if err != nil {
 		log.Fatalf("initialize image pipeline: %v", err)
 	}
-	factory, sources := runtimeOptions(codec)
+	factory, sources, err := runtimeOptions(codec)
+	if err != nil {
+		log.Fatalf("initialize metadata services: %v", err)
+	}
 	backend := bridge.NewBackend(bridge.BackendOptions{
 		Context: context.Background(),
 		Config:  storedConfig,

@@ -1,8 +1,8 @@
-import type { Capabilities, MetadataConfig } from '../../../../shared/api'
+import type { Capabilities, StoredSettings } from '../../../../shared/api'
 import { t } from '../../../../shared/i18n'
 
 export const validateSettings = (
-  value: MetadataConfig | undefined,
+  value: StoredSettings | undefined,
   capabilities: Capabilities | undefined,
 ): Record<string, string> => {
   if (!value) {
