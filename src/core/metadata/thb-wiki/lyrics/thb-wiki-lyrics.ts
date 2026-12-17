@@ -1,9 +1,9 @@
-import axios, { AxiosResponse } from 'axios'
+import type { AxiosResponse } from 'axios'
 import { parseHTML } from 'linkedom'
 
 import { MetadataConfig } from '../../../core-config.js'
 import { log } from '../../../debug.js'
-import { getHttpRequestOptions } from '../../../http.js'
+import { httpGet } from '../../../http.js'
 import { getLyricParser, LyricParser } from './lyric-parser.js'
 
 let lyricParser: LyricParser
@@ -26,8 +26,7 @@ const downloadLrcLyrics = async (title: string, index: number, config: MetadataC
   )}${indexString}${languageSuffix}.lrc`
   log(url)
   try {
-    const response = await axios.get<string>(url, {
-      ...getHttpRequestOptions(config),
+    const response = await httpGet<string>(config, url, {
       responseType: 'text',
     })
     return {
@@ -54,7 +53,7 @@ export const downloadLyrics = async (
     log(url)
     let response: AxiosResponse<string>
     try {
-      response = await axios.get(url, getHttpRequestOptions(config))
+      response = await httpGet<string>(config, url)
     } catch {
       console.error(`下载歌词页面失败: ${url}`)
       return {

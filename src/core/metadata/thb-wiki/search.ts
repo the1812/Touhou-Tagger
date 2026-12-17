@@ -1,7 +1,5 @@
-import axios from 'axios'
-
 import type { MetadataConfig } from '../../core-config.js'
-import { getHttpRequestOptions } from '../../http.js'
+import { httpGet } from '../../http.js'
 import { albumArtistsAltNames } from '../alt-names.js'
 import type { AlbumCandidate, MetadataSearchOptions } from '../metadata-source.js'
 
@@ -24,9 +22,10 @@ export const loadSearchDetails = async (
     return []
   }
   const queryWiki = async <T>(params: Record<string, string>) => {
-    const { data } = await axios.get<{ query: T; error?: { code: string; info: string } }>(
+    const { data } = await httpGet<{ query: T; error?: { code: string; info: string } }>(
+      config,
       `https://${host}/api.php`,
-      { ...getHttpRequestOptions(config), params: { format: 'json', ...params } },
+      { params: { format: 'json', ...params } },
     )
     if (data.error) {
       throw new Error(`THBWiki search details error ${data.error.code}: ${data.error.info}`)

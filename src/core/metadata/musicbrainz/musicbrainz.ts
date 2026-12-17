@@ -1,15 +1,13 @@
-import axios from 'axios'
-
-import { createRateLimitedClient, getHttpRequestOptions } from '../../http.js'
+import { createHttpGet, httpGet } from '../../http.js'
 import {
-  MetadataSource,
+  SearchableSource,
   type MetadataFetchOptions,
   type MetadataSearchOptions,
 } from '../metadata-source.js'
 import type { Metadata } from '../metadata.js'
 import { expandMetadataInfo } from '../normalize/normalize.js'
 
-const api = createRateLimitedClient('https://musicbrainz.org/ws/2', 1100)
+const getReleaseData = createHttpGet('https://musicbrainz.org/ws/2', 1100)
 
 interface ArtistCredit {
   name?: string
@@ -65,18 +63,20 @@ const creditNames = (relations: Relation[], role: string) => [
   ),
 ]
 
-export class MusicBrainz extends MetadataSource {
+export class MusicBrainz extends SearchableSource {
+  readonly id = 'music-brainz'
+  readonly name = 'MusicBrainz'
+
   async resolveAlbumName(query: string) {
     return (await this.search(query)).map(candidate => candidate.id)
   }
 
   async search(query: string, options: MetadataSearchOptions = { includeThumbnails: true }) {
     const phrase = `"${query.replace(/["\\]/g, '\\$&')}"`
-    const { data } = await api.get<{ releases: Release[] }>('/release', {
-      ...getHttpRequestOptions(this.config),
+    const { data } = await getReleaseData<{ releases: Release[] }>(this.config, '/release', {
       params: {
         query: `release:${phrase} OR catno:${phrase}`,
-        limit: MetadataSource.MaxSearchCount,
+        limit: SearchableSource.MaxSearchCount,
         fmt: 'json',
       },
     })
@@ -90,18 +90,17 @@ export class MusicBrainz extends MetadataSource {
     }))
   }
 
-  getMetadata(id: string, options: MetadataFetchOptions = {}): Promise<Metadata[]> {
-    return this.getMetadataById(id, options)
-  }
-
   async getMetadataById(id: string, options: MetadataFetchOptions = {}): Promise<Metadata[]> {
-    const { data: release } = await api.get<Release>(`/release/${encodeURIComponent(id)}`, {
-      ...getHttpRequestOptions(this.config),
-      params: {
-        fmt: 'json',
-        inc: 'recordings+artist-credits+labels+genres+recording-level-rels+work-level-rels+work-rels+artist-rels',
+    const { data: release } = await getReleaseData<Release>(
+      this.config,
+      `/release/${encodeURIComponent(id)}`,
+      {
+        params: {
+          fmt: 'json',
+          inc: 'recordings+artist-credits+labels+genres+recording-level-rels+work-level-rels+work-rels+artist-rels',
+        },
       },
-    })
+    )
     const albumArtists = artistNames(release['artist-credit'])
     const metadata = (release.media ?? []).flatMap(medium =>
       (medium.tracks ?? [])
@@ -134,10 +133,10 @@ export class MusicBrainz extends MetadataSource {
     }
     let { cover } = options
     if (!cover && options.downloadCover !== false && release['cover-art-archive']?.front) {
-      const response = await axios.get<Buffer>(
+      const response = await httpGet<Buffer>(
+        this.config,
         `https://coverartarchive.org/release/${encodeURIComponent(id)}/front`,
         {
-          ...getHttpRequestOptions(this.config),
           responseType: 'arraybuffer',
           validateStatus: status => {
             const isSuccess = status >= 200 && status < 300

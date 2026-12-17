@@ -1,15 +1,14 @@
-import axios from 'axios'
-
-import { defaultUserAgent } from '../../http.js'
-import { MetadataFetchOptions, MetadataSearchOptions, MetadataSource } from '../metadata-source.js'
+import { createHttpGet } from '../../http.js'
+import {
+  MetadataFetchOptions,
+  MetadataSearchOptions,
+  SearchableSource,
+} from '../metadata-source.js'
 import type { AlbumMetadata, Metadata } from '../metadata.js'
 import { expandMetadataInfo } from '../normalize/normalize.js'
 
-const doujinMetaApi = axios.create({
-  baseURL: 'https://doujin-meta.vercel.app',
-  headers: { 'User-Agent': defaultUserAgent },
-  responseType: 'json',
-})
+const baseURL = 'https://doujin-meta.vercel.app'
+const getDoujinMeta = createHttpGet(baseURL)
 
 interface DoujinMetaSearchItem {
   id: string
@@ -41,20 +40,23 @@ interface DoujinMetaAlbumDetail {
   tracks: DoujinMetaTrack[]
 }
 
-export class DoujinMeta extends MetadataSource {
+export class DoujinMeta extends SearchableSource {
+  readonly id = 'doujin-meta'
+  readonly name = 'Doujin Meta'
+
   private readonly albumIds = new Map<string, string>()
 
   async search(albumName: string, options: MetadataSearchOptions = { includeThumbnails: true }) {
-    const { data } = await doujinMetaApi.get<DoujinMetaSearchResult>('/api/albums', {
-      params: { keyword: albumName, limit: MetadataSource.MaxSearchCount },
+    const { data } = await getDoujinMeta<DoujinMetaSearchResult>(this.config, '/api/albums', {
+      params: { keyword: albumName, limit: SearchableSource.MaxSearchCount },
     })
     data.items.forEach(album => this.albumIds.set(album.album, album.id))
-    return data.items.slice(0, MetadataSource.MaxSearchCount).map(item => ({
+    return data.items.slice(0, SearchableSource.MaxSearchCount).map(item => ({
       id: item.id,
       name: item.album,
       thumbnailUrl:
         options.includeThumbnails && item.links.cover
-          ? new URL(item.links.cover, doujinMetaApi.defaults.baseURL).href
+          ? new URL(item.links.cover, baseURL).href
           : undefined,
     }))
   }
@@ -84,16 +86,21 @@ export class DoujinMeta extends MetadataSource {
   }
 
   async getMetadataById(albumId: string, options: MetadataFetchOptions = {}): Promise<Metadata[]> {
-    const { data: albumDetail } = await doujinMetaApi.get<DoujinMetaAlbumDetail>(
+    const { data: albumDetail } = await getDoujinMeta<DoujinMetaAlbumDetail>(
+      this.config,
       `/api/albums/${encodeURIComponent(albumId)}`,
     )
     const downloadCover = async () => {
       if (!albumDetail.links.cover) {
         return undefined
       }
-      const { data: coverData } = await doujinMetaApi.get<Buffer>(albumDetail.links.cover, {
-        responseType: 'arraybuffer',
-      })
+      const { data: coverData } = await getDoujinMeta<Buffer>(
+        this.config,
+        albumDetail.links.cover,
+        {
+          responseType: 'arraybuffer',
+        },
+      )
       return coverData
     }
     const coverBuffer =

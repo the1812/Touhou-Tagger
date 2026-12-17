@@ -1,12 +1,12 @@
 import { discogs } from './discogs/discogs.js'
 import { doujinMeta } from './doujin-meta/doujin-meta.js'
-import { MetadataSource } from './metadata-source.js'
+import { localJson } from './local-json/local-json.js'
+import { type MetadataSource, SearchableSource } from './metadata-source.js'
 import { musicBrainz } from './musicbrainz/musicbrainz.js'
 import { thbWiki } from './thb-wiki/thb-wiki.js'
 
-export const sourceMappings = {
-  'thb-wiki': thbWiki,
-  'doujin-meta': doujinMeta,
-  'music-brainz': musicBrainz,
-  discogs,
-} as Partial<Record<string, MetadataSource>>
+const sources: MetadataSource[] = [thbWiki, doujinMeta, musicBrainz, discogs, localJson]
+
+export const sourceMappings: Partial<Record<string, MetadataSource>> = Object.fromEntries(
+  sources.filter(source => source instanceof SearchableSource).map(source => [source.id, source]),
+)

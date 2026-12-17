@@ -1,19 +1,15 @@
 import { rename, writeFile } from 'fs/promises'
 import { extname, resolve as resolvePath } from 'path'
 
-import type { Ora } from 'ora'
-
 import type { MetadataConfig } from '../core/core-config.js'
 import { log } from '../core/debug.js'
 import type { Metadata } from '../core/metadata/metadata.js'
 
-export async function createFiles(metadata: Metadata[], audioFiles: string[], spinner: Ora) {
+export async function createFiles(metadata: Metadata[], audioFiles: string[]) {
   const { dirname } = await import('path')
   const files = audioFiles.slice(0, metadata.length)
   if (files.length === 0) {
-    const message = '未找到任何支持的音乐文件.'
-    spinner.fail(message)
-    throw new Error(message)
+    throw new Error('未找到任何支持的音乐文件.')
   }
   const targetFiles = files.map((file, index) => {
     const maxLength = Math.max(Math.trunc(Math.log10(metadata.length)) + 1, 2)
@@ -51,12 +47,6 @@ export async function writeMetadataToFile(
       await writeFile(`${file.slice(0, -type.length)}.lrc`, lyric)
     }
   }
-  // FLAC 那个库放 Promise.all 里就只有最后一个会运行???
-  // await Promise.all(targetFiles.map((file, index) => {
-  //   log(file)
-  //   const type = extname(file)
-  //   return writerMappings[type].write(metadata[index], file)
-  // }))
   const coverBuffer = metadata[0].coverImage
   if (saveCover && coverBuffer) {
     const { default: imageType } = await import('image-type')

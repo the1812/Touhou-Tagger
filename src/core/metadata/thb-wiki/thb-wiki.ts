@@ -1,9 +1,12 @@
-import axios from 'axios'
 import { parseHTML } from 'linkedom'
 
-import { getHttpRequestOptions } from '../../http.js'
+import { httpGet } from '../../http.js'
 import { albumArtistsAltNames } from '../alt-names.js'
-import { MetadataFetchOptions, MetadataSearchOptions, MetadataSource } from '../metadata-source.js'
+import {
+  MetadataFetchOptions,
+  MetadataSearchOptions,
+  SearchableSource,
+} from '../metadata-source.js'
 import { Metadata } from '../metadata.js'
 import { loadSearchDetails } from './search.js'
 import { parseTrackRow } from './thb-wiki-track.js'
@@ -18,7 +21,10 @@ type ParseResponse = {
   }
 }
 
-export class ThbWiki extends MetadataSource {
+export class ThbWiki extends SearchableSource {
+  readonly id = 'thb-wiki'
+  readonly name = 'THBWiki'
+
   constructor(public readonly host = 'thwiki.cc') {
     super()
   }
@@ -36,9 +42,8 @@ export class ThbWiki extends MetadataSource {
       this.host
     }/api.php?action=opensearch&format=json&formatversion=2&search=${encodeURIComponent(
       albumName,
-    )}&limit=${String(MetadataSource.MaxSearchCount)}&suggest=true`
-    const response = await axios.get<[string, string[]]>(url, {
-      ...getHttpRequestOptions(this.config),
+    )}&limit=${String(SearchableSource.MaxSearchCount)}&suggest=true`
+    const response = await httpGet<[string, string[]]>(this.config, url, {
       responseType: 'json',
     })
     if (response.status === 200 && Array.isArray(response.data)) {
@@ -50,11 +55,10 @@ export class ThbWiki extends MetadataSource {
   private async getAlbumCover(img: HTMLImageElement) {
     const src = img.src.replace('/thumb/', '/')
     const url = src.substring(0, src.lastIndexOf('/'))
-    const response = await axios.get(url, {
-      ...getHttpRequestOptions(this.config),
+    const response = await httpGet<Buffer>(this.config, url, {
       responseType: 'arraybuffer',
     })
-    return response.data as Buffer
+    return response.data
   }
   private getAlbumData(infoTable: Element) {
     function getTableItem(labelName: string): string
@@ -146,15 +150,11 @@ export class ThbWiki extends MetadataSource {
     return metadatas
   }
 
-  getMetadata(albumName: string, options: MetadataFetchOptions = {}) {
-    return this.getMetadataById(albumName, options)
-  }
   async getMetadataById(albumName: string, options: MetadataFetchOptions = {}) {
     const url = `https://${this.host}/api.php?action=parse&format=json&formatversion=2&page=${encodeURIComponent(
       albumName,
     )}&prop=text`
-    const response = await axios.get<ParseResponse>(url, {
-      ...getHttpRequestOptions(this.config),
+    const response = await httpGet<ParseResponse>(this.config, url, {
       responseType: 'json',
     })
     if (response.data.error) {

@@ -148,16 +148,18 @@ describe('THBWiki lyric contracts', () => {
       maxCacheSize: 10,
     }
 
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
     const result = await downloadLyrics(pageUrl, contract.trackTitle, {
       ...metadataConfig(),
       lyric,
     })
 
     expect(result).toEqual({ lyric: expected, lyricLanguage: contract.language })
+    expect(timeout).toHaveBeenLastCalledWith(5000)
     expect(get).toHaveBeenNthCalledWith(2, expectedUrl, {
       headers: { 'User-Agent': defaultUserAgent },
       responseType: 'text',
-      timeout: 5000,
+      signal: timeout.mock.results.at(-1)?.value as AbortSignal,
     })
   })
 })

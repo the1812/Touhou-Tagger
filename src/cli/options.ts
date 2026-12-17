@@ -2,10 +2,12 @@ import yargs from 'yargs'
 import { hideBin } from 'yargs/helpers'
 
 import { DefaultMetadataSeparator } from '../core/core-config.js'
+import { sourceMappings } from '../core/metadata/source-mappings.js'
+import { thbWiki } from '../core/metadata/thb-wiki/thb-wiki.js'
 import { loadConfigFile, type StoredSettings } from './config-file.js'
 
 const stored = loadConfigFile()
-export const defaultSource = stored?.source || 'thb-wiki'
+export const defaultSource = stored?.source || thbWiki.id
 
 export const createCliOptionsParser = (argv = hideBin(process.argv)) => {
   return yargs(argv)
@@ -57,7 +59,7 @@ export const createCliOptionsParser = (argv = hideBin(process.argv)) => {
       alias: 's',
       type: 'string',
       default: defaultSource,
-      choices: ['thb-wiki', 'doujin-meta', 'music-brainz', 'discogs'],
+      choices: Object.keys(sourceMappings),
       description: '设置数据源',
     })
     .option('lyric', {

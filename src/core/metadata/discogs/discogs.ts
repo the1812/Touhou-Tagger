@@ -1,15 +1,13 @@
-import axios from 'axios'
-
-import { createRateLimitedClient, getHttpRequestOptions } from '../../http.js'
+import { createHttpGet, httpGet } from '../../http.js'
 import {
-  MetadataSource,
+  SearchableSource,
   type MetadataFetchOptions,
   type MetadataSearchOptions,
 } from '../metadata-source.js'
 import type { Metadata } from '../metadata.js'
 import { expandMetadataInfo } from '../normalize/normalize.js'
 
-const api = createRateLimitedClient('https://api.discogs.com', 3000)
+const getReleaseData = createHttpGet('https://api.discogs.com', 3000)
 
 interface Artist {
   name: string
@@ -75,16 +73,27 @@ const creditNames = (credits: Artist[], roles: string[]) => [
   ),
 ]
 
-export class Discogs extends MetadataSource {
+export class Discogs extends SearchableSource {
+  readonly id = 'discogs'
+  readonly name = 'Discogs'
+
   async resolveAlbumName(query: string) {
     return (await this.search(query)).map(candidate => candidate.id)
   }
 
   async search(query: string, options: MetadataSearchOptions = { includeThumbnails: true }) {
-    const { data } = await api.get<{ results: SearchItem[] }>('/database/search', {
-      ...getHttpRequestOptions(this.config),
-      params: { q: query, type: 'release', format: 'CD', per_page: MetadataSource.MaxSearchCount },
-    })
+    const { data } = await getReleaseData<{ results: SearchItem[] }>(
+      this.config,
+      '/database/search',
+      {
+        params: {
+          q: query,
+          type: 'release',
+          format: 'CD',
+          per_page: SearchableSource.MaxSearchCount,
+        },
+      },
+    )
     return data.results.map(release => {
       const separator = release.title.indexOf(' - ')
       const labels = [...new Set(release.label?.map(entityName))]
@@ -97,14 +106,10 @@ export class Discogs extends MetadataSource {
     })
   }
 
-  getMetadata(id: string, options: MetadataFetchOptions = {}): Promise<Metadata[]> {
-    return this.getMetadataById(id, options)
-  }
-
   async getMetadataById(id: string, options: MetadataFetchOptions = {}): Promise<Metadata[]> {
-    const { data: release } = await api.get<Release>(
+    const { data: release } = await getReleaseData<Release>(
+      this.config,
       `/releases/${encodeURIComponent(id)}`,
-      getHttpRequestOptions(this.config),
     )
     const tracks = release.tracklist.filter(track => track.type_ !== 'heading')
     if (!tracks.length) {
@@ -154,8 +159,7 @@ export class Discogs extends MetadataSource {
     let { cover } = options
     const image = release.images?.find(item => item.type === 'primary') ?? release.images?.[0]
     if (!cover && options.downloadCover !== false && image?.uri) {
-      const { data } = await axios.get<Buffer>(image.uri, {
-        ...getHttpRequestOptions(this.config),
+      const { data } = await httpGet<Buffer>(this.config, image.uri, {
         responseType: 'arraybuffer',
       })
       cover = data
