@@ -9,8 +9,16 @@ export const useBatchDirectoryScan = (session: BatchSession, defaultSource: () =
   const directory = ref('')
   const depth = ref(1)
   const notifications = useNotificationsStore()
+  let depthTimer: ReturnType<typeof setTimeout> | undefined
+  const clearDepthTimer = () => {
+    if (depthTimer) {
+      clearTimeout(depthTimer)
+      depthTimer = undefined
+    }
+  }
 
   const scan = async () => {
+    clearDepthTimer()
     if (!directory.value || session.isBusy.value) {
       return
     }
@@ -28,14 +36,19 @@ export const useBatchDirectoryScan = (session: BatchSession, defaultSource: () =
       session.activity.value = undefined
     }
   }
-  const setDepth = async (value: number | null) => {
+  const setDepth = (value: number | null) => {
     if (value === null || value === depth.value || session.isBusy.value) {
       return
     }
     depth.value = value
-    await scan()
+    clearDepthTimer()
+    depthTimer = setTimeout(() => {
+      depthTimer = undefined
+      void scan()
+    }, 500)
   }
   const selectDirectory = async (target?: string) => {
+    clearDepthTimer()
     if (session.isBusy.value) {
       return
     }

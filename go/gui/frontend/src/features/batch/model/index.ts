@@ -84,7 +84,8 @@ export const useBatchStore = defineStore('batch', () => {
     if (directories.length === 0 || !canSwitchMode.value) {
       return
     }
-    const targetMode = directories.length === 1 ? 'directoryScan' : 'manualSelection'
+    const stayManual = !choosingMode.value && mode.value === 'manualSelection'
+    const targetMode = !stayManual && directories.length === 1 ? 'directoryScan' : 'manualSelection'
     const session = targetMode === 'directoryScan' ? directoryScan : manualSelection
     if (session.isBusy.value) {
       return
