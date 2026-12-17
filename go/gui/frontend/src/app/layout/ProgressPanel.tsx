@@ -5,7 +5,6 @@ import { computed, defineComponent, onBeforeUnmount, ref } from 'vue'
 
 import { useBatchStore } from '../../features/batch'
 import { useWorkspaceStore } from '../../features/workspace'
-import { getApi } from '../../shared/api'
 import type { WriteOperationStage } from '../../shared/api'
 import {
   batchDirectory,
@@ -31,27 +30,21 @@ export const initializeProgressMock = async () => {
       await router.replace('/tagging')
       const workspace = useWorkspaceStore()
       await workspace.scan(fixtureDirectory)
-      if (!workspace.plan) {
-        workspace.selectCandidate('fixture:single-disc')
-        await workspace.preparePlan()
+      if (!workspace.plan.current) {
+        workspace.search.selectCandidate('fixture:single-disc')
+        await workspace.search.prepare()
       }
-      void workspace.execute()
+      void workspace.plan.execute()
     } else if (progressMockKind === 'batch') {
       await router.replace('/batch')
-      const api = await getApi()
       const batch = useBatchStore()
-      batch.mode = 'directoryScan'
-      batch.choosingMode = false
-      batch.directory = batchDirectory
-      const preview = await api.scanBatchDirectories(batchDirectory, batch.depth, 'thb-wiki')
-      for (const entry of preview.entries) {
-        const loaded = await api.loadBatchEntry(preview.batchId, entry.id)
-        Object.assign(
-          entry,
-          await api.resolveBatchCandidate(preview.batchId, entry.id, loaded.candidates[0].id),
-        )
+      await batch.openDirectories([batchDirectory])
+      const entries = batch.directoryScan.preview?.entries ?? []
+      for (const entry of entries) {
+        if (entry.readiness === 'needs-candidate' && entry.candidates[0]) {
+          await batch.directoryScan.resolveCandidate(entry.id, entry.candidates[0].id)
+        }
       }
-      batch.preview = preview
       void batch.run()
     }
   } finally {

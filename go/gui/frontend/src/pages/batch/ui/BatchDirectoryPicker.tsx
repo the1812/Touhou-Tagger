@@ -11,7 +11,8 @@ export const BatchDirectoryPicker = defineComponent({
   setup() {
     const batch = useBatchStore()
     return () => {
-      const loading = batch.selecting || batch.scanning
+      const scanLoading = batch.directoryScan.selecting || batch.directoryScan.scanning
+      const manualLoading = batch.manualSelection.selecting || batch.manualSelection.scanning
       return (
         <DirectoryPickerEmptyState>
           {{
@@ -21,7 +22,7 @@ export const BatchDirectoryPicker = defineComponent({
                   class="w-48"
                   label={t('batch.directoryScan')}
                   size="large"
-                  loading={batch.mode === 'directoryScan' && loading}
+                  loading={scanLoading}
                   disabled={!batch.canSwitchMode}
                   onClick={() => void batch.chooseMode('directoryScan')}
                 >
@@ -31,7 +32,7 @@ export const BatchDirectoryPicker = defineComponent({
                   class="w-48"
                   label={t('batch.manualSelection')}
                   size="large"
-                  loading={batch.mode === 'manualSelection' && loading}
+                  loading={manualLoading}
                   disabled={!batch.canSwitchMode}
                   onClick={() => void batch.chooseMode('manualSelection')}
                 >

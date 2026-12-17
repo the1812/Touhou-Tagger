@@ -3,15 +3,12 @@ import Button from 'primevue/button'
 import Tab from 'primevue/tab'
 import TabList from 'primevue/tablist'
 import Tabs from 'primevue/tabs'
-import { defineComponent, onBeforeUnmount, onMounted, ref, watch, computed } from 'vue'
+import { defineComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 
-import { useBatchStore } from '../../features/batch'
-import { useDumpStore } from '../../features/dump'
-import { useWorkspaceStore } from '../../features/workspace'
 import { getApi } from '../../shared/api'
 import { t } from '../../shared/i18n'
-import { usePageCommandRegistry, cx } from '../../shared/lib'
+import { cx, usePageCommandRegistry } from '../../shared/lib'
 import { useThemeMode, type ThemeMode } from '../config/themeMode'
 import { settingsNavigationItem, workspaceNavigationItems } from '../routes/navigation'
 import { ToastHost } from './ToastHost'
@@ -22,23 +19,8 @@ export const AppShell = defineComponent({
     const route = useRoute()
     const router = useRouter()
     const commands = usePageCommandRegistry()
-    const workspace = useWorkspaceStore()
-    const batch = useBatchStore()
-    const dump = useDumpStore()
-    const canDrop = computed(() => {
-      switch (route.name) {
-        case 'tagging':
-          return workspace.canChangeDirectory
-        case 'batch':
-          return batch.canChangeDirectory
-        case 'dump':
-          return dump.canChangeDirectory
-        default:
-          return false
-      }
-    })
+    const { canDrop } = commands
     let disposeDrop: (() => void) | undefined
-    let unmounted = false
     const clearDrop = (event: DragEvent) => {
       if (!event.relatedTarget) {
         ;(event.currentTarget as HTMLElement).classList.remove('file-drop-target-active')
@@ -84,20 +66,16 @@ export const AppShell = defineComponent({
       }
     }
 
-    onMounted(async () => {
+    onMounted(() => {
       window.addEventListener('keydown', onKeydown)
-      const api = await getApi()
-      if (!unmounted) {
-        disposeDrop = api.onDirectoriesDrop(directories => {
-          if (canDrop.value) {
-            commands.run('openDirectory', directories)
-          }
-        })
-      }
+      disposeDrop = getApi().onDirectoriesDrop(directories => {
+        if (canDrop.value) {
+          commands.run('openDirectory', directories)
+        }
+      })
     })
 
     onBeforeUnmount(() => {
-      unmounted = true
       disposeDrop?.()
       window.removeEventListener('keydown', onKeydown)
     })

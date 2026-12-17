@@ -9,7 +9,7 @@ import {
 import Button from 'primevue/button'
 import { defineComponent } from 'vue'
 
-import { useDumpStore } from '../../../features/dump'
+import { revealDirectory } from '../../../entities/session'
 import { t } from '../../../shared/i18n'
 import { usePageCommands } from '../../../shared/lib'
 import {
@@ -20,6 +20,7 @@ import {
   TruncatedText,
   WorkspaceTitle,
 } from '../../../shared/ui'
+import { useDumpStore } from '../model'
 import { DumpPreview } from './DumpPreview'
 
 export const DumpPage = defineComponent({
@@ -27,6 +28,7 @@ export const DumpPage = defineComponent({
   setup() {
     const dump = useDumpStore()
     usePageCommands({
+      canDrop: () => dump.canChangeDirectory,
       openDirectory: dump.selectDirectory,
       refresh: () => {
         if (!dump.summary) {
@@ -66,7 +68,7 @@ export const DumpPage = defineComponent({
                         severity="secondary"
                         text
                         rounded
-                        onClick={() => void dump.reveal()}
+                        onClick={() => void revealDirectory(summary.directory)}
                       >
                         {{ icon: () => <ExternalLink /> }}
                       </Button>

@@ -1,14 +1,14 @@
 import { RotateCcw } from '@lucide/vue'
-import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import ConfirmDialog from 'primevue/confirmdialog'
 import { useConfirm } from 'primevue/useconfirm'
-import { defineComponent, onMounted } from 'vue'
+import { defineComponent } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 
 import { useSettingsStore } from '../../../entities/session'
 import { t } from '../../../shared/i18n'
 import { PageActionBar } from '../../../shared/ui'
+import { useSettingsEditor } from '../model/useSettingsEditor'
 import { SettingsCover } from './SettingsCover'
 import { SettingsGeneral } from './SettingsGeneral'
 import { SettingsLyrics } from './SettingsLyrics'
@@ -17,17 +17,16 @@ import { SettingsPageSkeleton } from './SettingsPageSkeleton'
 export const SettingsPage = defineComponent({
   name: 'SettingsPage',
   setup() {
-    const settingsStore = useSettingsStore()
-    const { draft, loading, saving, dirty, valid } = storeToRefs(settingsStore)
+    const settings = useSettingsStore()
+    const editor = useSettingsEditor()
     const confirm = useConfirm()
-    onMounted(() => settingsStore.load())
 
     onBeforeRouteLeave(async () => {
-      if (!dirty.value) {
+      if (!editor.dirty.value) {
         return true
       }
 
-      if (valid.value && (await settingsStore.flush())) {
+      if (editor.valid.value && (await editor.flush())) {
         return true
       }
 
@@ -40,7 +39,7 @@ export const SettingsPage = defineComponent({
           rejectLabel: t('settings.discardChanges.reject'),
           rejectProps: { severity: 'secondary', text: true },
           accept: () => {
-            settingsStore.discard()
+            editor.discard()
             resolve(true)
           },
           reject: () => resolve(false),
@@ -56,22 +55,23 @@ export const SettingsPage = defineComponent({
         acceptLabel: t('settings.reset.accept'),
         rejectLabel: t('common.cancel'),
         rejectProps: { severity: 'secondary', text: true },
-        accept: () => void settingsStore.reset(),
+        accept: () => void editor.reset(),
       })
     }
 
     return () => {
-      const currentDraft = draft.value
+      const currentDraft = editor.draft.value
+      const currentErrors = editor.errors.value
       return (
         <div class="h-full min-h-0">
-          {loading.value || !currentDraft ? (
+          {settings.loading || !currentDraft ? (
             <SettingsPageSkeleton />
           ) : (
             <div class="h-full min-h-0 overflow-auto">
               <div class="settings-sections">
-                <SettingsGeneral />
-                <SettingsCover />
-                <SettingsLyrics />
+                <SettingsGeneral draft={currentDraft} errors={currentErrors} />
+                <SettingsCover draft={currentDraft} errors={currentErrors} />
+                <SettingsLyrics draft={currentDraft} errors={currentErrors} />
               </div>
             </div>
           )}
@@ -84,7 +84,7 @@ export const SettingsPage = defineComponent({
                   type="button"
                   severity="secondary"
                   outlined
-                  disabled={loading.value || !currentDraft || saving.value}
+                  disabled={settings.loading || !currentDraft || editor.saving.value}
                   onClick={confirmReset}
                 >
                   {{ icon: () => <RotateCcw /> }}

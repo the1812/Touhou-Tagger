@@ -1,6 +1,6 @@
-import { storeToRefs } from 'pinia'
 import { defineComponent } from 'vue'
 
+import { revealDirectory } from '../../../entities/session'
 import { useBatchStore } from '../../../features/batch'
 import { t } from '../../../shared/i18n'
 import { WorkspaceTitle } from '../../../shared/ui'
@@ -12,22 +12,22 @@ export const BatchEntriesSection = defineComponent({
   name: 'BatchEntriesSection',
   setup() {
     const batch = useBatchStore()
-    const { mode, preview, scanning, canRemoveEntries, canEditEntries } = storeToRefs(batch)
 
     return () => {
-      const currentPreview = preview.value
+      const session = batch.active
+      const currentPreview = session.preview
       return (
         <div class="workspace-section grid content-start gap-3">
           <div class="workspace-heading">
             <WorkspaceTitle class="mt-1">{t('batch.scanHeading')}</WorkspaceTitle>
-            {mode.value === 'directoryScan' ? (
+            {batch.mode === 'directoryScan' ? (
               <BatchDirectoryScanSection />
             ) : (
               <BatchManualSelectionSection />
             )}
           </div>
 
-          {scanning.value && !currentPreview ? (
+          {session.scanning && !currentPreview ? (
             <div class="grid min-h-64 place-items-center content-center gap-4 text-center">
               <div
                 class={[
@@ -41,14 +41,14 @@ export const BatchEntriesSection = defineComponent({
             <BatchEntryTable
               entries={currentPreview?.entries ?? []}
               editable
-              removable={mode.value === 'manualSelection'}
-              removeDisabled={!canRemoveEntries.value}
-              onRemove={entryId => batch.removeEntry(entryId)}
-              onReveal={directory => batch.reveal(directory)}
-              disabled={!canEditEntries.value}
-              resolving={batch.isResolving}
-              onResolve={(entryId, candidateId) => batch.resolveCandidate(entryId, candidateId)}
-              onRetry={entryId => batch.loadEntry(entryId)}
+              removable={batch.mode === 'manualSelection'}
+              removeDisabled={!session.canRemoveEntries}
+              onRemove={entryId => batch.manualSelection.removeEntry(entryId)}
+              onReveal={directory => revealDirectory(directory)}
+              disabled={!session.canEditEntries}
+              resolving={session.isResolving}
+              onResolve={(entryId, candidateId) => session.resolveCandidate(entryId, candidateId)}
+              onRetry={entryId => session.loadEntry(entryId)}
             />
           )}
         </div>

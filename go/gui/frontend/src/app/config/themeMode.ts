@@ -25,7 +25,7 @@ export const initializeThemeMode = () => {
       document.documentElement.classList.toggle('app-dark', dark)
       localStorage.setItem(storageKey, themeMode.value)
       appearanceUpdate = appearanceUpdate
-        .then(async () => (await getApi()).setDarkMode(dark))
+        .then(() => getApi().setDarkMode(dark))
         .catch((error: unknown) => console.error('Failed to update title bar color:', error))
     },
     { immediate: true },

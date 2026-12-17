@@ -1,17 +1,23 @@
-import { useNotificationsStore } from '../../../entities/session'
+import type { Ref } from 'vue'
+
+import { notifications } from '../../../entities/session'
 import { getApi } from '../../../shared/api'
 import { t } from '../../../shared/i18n'
-import type { BatchSession } from './session'
+import { useBatchSession } from './session'
 
-export const useBatchManualSelection = (session: BatchSession, defaultSource: () => string) => {
-  const notifications = useNotificationsStore()
+export const useBatchManualSelection = (
+  writeLocked: Readonly<Ref<boolean>>,
+  defaultSource: () => string,
+) => {
+  const session = useBatchSession(writeLocked)
+
   const addDirectories = async (targets?: string[]) => {
     if (session.isBusy.value) {
       return
     }
     session.activity.value = 'selecting'
     try {
-      const api = await getApi()
+      const api = getApi()
       const directories =
         targets ?? (await api.selectMultipleDirectories(t('batch.selectDirectoriesDialog')))
       if (directories.length === 0) {
@@ -30,6 +36,7 @@ export const useBatchManualSelection = (session: BatchSession, defaultSource: ()
       session.activity.value = undefined
     }
   }
+
   const removeEntry = async (entryId: string) => {
     const current = session.preview.value
     if (!current || session.isBusy.value) {
@@ -37,18 +44,25 @@ export const useBatchManualSelection = (session: BatchSession, defaultSource: ()
     }
     session.activity.value = 'updating'
     try {
-      session.preview.value = await (await getApi()).removeBatchEntry(current.batchId, entryId)
+      session.preview.value = await getApi().removeBatchEntry(current.batchId, entryId)
     } catch (error) {
       notifications.error(t('notifications.removeBatchEntryFailed'), error)
     } finally {
       session.activity.value = undefined
     }
   }
+
   const refresh = async () => {
     if (session.isBusy.value) {
       return
     }
-    await session.entries.loadEntries(session.preview.value?.entries.map(entry => entry.id) ?? [])
+    await session.loadEntries(session.preview.value?.entries.map(entry => entry.id) ?? [])
   }
-  return { addDirectories, removeEntry, refresh }
+
+  return {
+    ...session,
+    addDirectories,
+    removeEntry,
+    refresh,
+  }
 }

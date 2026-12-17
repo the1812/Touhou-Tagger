@@ -9,17 +9,20 @@ export const BatchManualSelectionSection = defineComponent({
   name: 'BatchManualSelectionSection',
   setup() {
     const batch = useBatchStore()
-    return () => (
-      <Button
-        label={t('batch.addDirectories')}
-        severity="secondary"
-        outlined
-        loading={batch.selecting || batch.scanning}
-        disabled={!batch.canChangeDirectory}
-        onClick={() => void batch.addDirectories()}
-      >
-        {{ icon: () => <FolderPlus /> }}
-      </Button>
-    )
+    return () => {
+      const selection = batch.manualSelection
+      return (
+        <Button
+          label={t('batch.addDirectories')}
+          severity="secondary"
+          outlined
+          loading={selection.selecting || selection.scanning}
+          disabled={!selection.canChangeDirectory}
+          onClick={() => void selection.addDirectories()}
+        >
+          {{ icon: () => <FolderPlus /> }}
+        </Button>
+      )
+    }
   },
 })

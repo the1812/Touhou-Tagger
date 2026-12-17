@@ -1,26 +1,19 @@
 import type {
   AlbumCandidate,
+  AlbumMetadata,
   BatchEntryPreview,
   BatchPreview,
-  Capabilities,
-  WriteOperationProgress,
-  WorkspaceWriteOperationResult,
   BatchRunResult,
-  AlbumMetadata,
-  TrackMetadata,
+  Capabilities,
+  DumpResult,
+  DumpSummary,
   PlanPreview,
   StoredSettings,
+  TrackMetadata,
   WorkspaceSummary,
-  DumpSummary,
-  DumpResult,
+  WorkspaceWriteOperationResult,
+  WriteOperationProgress,
 } from './types'
-
-export interface SettingsApi {
-  getCapabilities(): Promise<Capabilities>
-  loadSettings(): Promise<StoredSettings>
-  saveSettings(settings: StoredSettings): Promise<StoredSettings>
-  resetSettings(): Promise<StoredSettings>
-}
 
 export interface WorkspaceApi {
   selectAlbumDirectory(title: string): Promise<string>
@@ -33,12 +26,6 @@ export interface WorkspaceApi {
   discardPlan(planId: string): Promise<void>
   executePlan(planId: string, operationId: string): Promise<WorkspaceWriteOperationResult>
   cancelWriteOperation(operationId: string): Promise<void>
-}
-
-export interface DesktopApi {
-  onDirectoriesDrop(handler: (directories: string[]) => void): () => void
-  revealDirectory(directory: string): Promise<void>
-  setDarkMode(dark: boolean): Promise<void>
 }
 
 export interface BatchApi {
@@ -59,19 +46,19 @@ export interface BatchApi {
   cancelBatch(operationId: string): Promise<void>
 }
 
-export interface WriteOperationEventsApi {
-  onProgress(handler: (progress: WriteOperationProgress) => void): () => void
-}
-
 export interface DumpApi {
   scanDump(directory: string): Promise<DumpSummary>
   selectDumpOutput(directory: string, saveAs: boolean): Promise<string>
   dumpMetadata(directory: string, path: string): Promise<DumpResult>
 }
 
-export type GUIApi = SettingsApi &
-  WorkspaceApi &
-  DesktopApi &
-  BatchApi &
-  WriteOperationEventsApi &
-  DumpApi
+export interface GUIApi extends WorkspaceApi, BatchApi, DumpApi {
+  getCapabilities(): Promise<Capabilities>
+  loadSettings(): Promise<StoredSettings>
+  saveSettings(settings: StoredSettings): Promise<StoredSettings>
+  resetSettings(): Promise<StoredSettings>
+  onDirectoriesDrop(handler: (directories: string[]) => void): () => void
+  revealDirectory(directory: string): Promise<void>
+  setDarkMode(dark: boolean): Promise<void>
+  onProgress(handler: (progress: WriteOperationProgress) => void): () => void
+}

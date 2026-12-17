@@ -7,10 +7,10 @@ import {
   Image as ImageIcon,
   RefreshCw,
 } from '@lucide/vue'
-import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import { defineComponent } from 'vue'
 
+import { revealDirectory } from '../../../entities/session'
 import { useWorkspaceStore } from '../../../features/workspace'
 import { errorMessage, issueText } from '../../../shared/api'
 import { t } from '../../../shared/i18n'
@@ -21,11 +21,10 @@ export const TaggingSummary = defineComponent({
   name: 'TaggingSummary',
   setup() {
     const workspace = useWorkspaceStore()
-    const { summary, plan, prepareError, activity, stalePlan, isBusy } = storeToRefs(workspace)
 
     return () => {
-      const currentSummary = summary.value
-      const isOpening = activity.value === 'opening'
+      const currentSummary = workspace.summary
+      const isOpening = workspace.activity === 'opening'
       const coverIssue = currentSummary?.localCover.issue
       const coverIssueText = coverIssue && issueText(coverIssue)
       return (
@@ -54,7 +53,7 @@ export const TaggingSummary = defineComponent({
                         severity="secondary"
                         text
                         rounded
-                        onClick={() => void workspace.reveal()}
+                        onClick={() => void revealDirectory(currentSummary.directory)}
                       >
                         {{ icon: () => <ExternalLink /> }}
                       </Button>
@@ -63,7 +62,7 @@ export const TaggingSummary = defineComponent({
                         severity="secondary"
                         text
                         rounded
-                        disabled={isBusy.value}
+                        disabled={workspace.isBusy}
                         onClick={() => void workspace.scan(currentSummary.directory)}
                       >
                         {{ icon: () => <RefreshCw /> }}
@@ -71,10 +70,10 @@ export const TaggingSummary = defineComponent({
                     </div>
                     <Button
                       label={t('common.changeDirectory')}
-                      loading={activity.value === 'selecting'}
+                      loading={workspace.activity === 'selecting'}
                       severity="secondary"
                       outlined
-                      disabled={isBusy.value}
+                      disabled={workspace.isBusy}
                       onClick={() => void workspace.selectDirectory()}
                     >
                       {{ icon: () => <FolderOpen /> }}
@@ -136,11 +135,13 @@ export const TaggingSummary = defineComponent({
                     </Message>
                   ))}
 
-                {currentSummary.hasMetadataJson && !plan.value && prepareError.value && (
-                  <Message severity="error">{errorMessage(prepareError.value)}</Message>
-                )}
+                {currentSummary.hasMetadataJson &&
+                  !workspace.plan.current &&
+                  workspace.plan.prepareError && (
+                    <Message severity="error">{errorMessage(workspace.plan.prepareError)}</Message>
+                  )}
 
-                {stalePlan.value && (
+                {workspace.plan.stale && (
                   <Message severity="warn">{t('tagging.planUnavailable')}</Message>
                 )}
               </>

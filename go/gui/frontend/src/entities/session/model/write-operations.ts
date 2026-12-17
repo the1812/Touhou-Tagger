@@ -3,17 +3,16 @@ import { computed, shallowRef } from 'vue'
 
 import {
   errorInfo,
-  getApi,
   type WriteOperationFailure,
   type WriteOperationKind,
   type WriteOperationProgress,
   type WriteOperationResult,
 } from '../../../shared/api'
-import { t } from '../../../shared/i18n'
-import { useNotificationsStore } from './notifications'
+import { notifications } from './notifications'
 
 export interface WriteOperationRunConfig<Result extends WriteOperationResult> {
   kind: WriteOperationKind
+  cancelErrorTitle: string
   execute(operationId: string): Promise<Result>
   cancel(operationId: string): Promise<void>
   initial(operationId: string): WriteOperationProgress
@@ -25,31 +24,27 @@ interface ActiveWriteOperation {
   kind: WriteOperationKind
   operationId: string
   progress: WriteOperationProgress
+  cancelErrorTitle: string
   cancel(operationId: string): Promise<void>
 }
 
-type ActiveOperation = ActiveWriteOperation | { kind: 'dump'; action: 'extract' | 'saveAs' }
+type ActiveOperation = ActiveWriteOperation | { kind: 'dump' }
 
 export const useWriteOperationsStore = defineStore('write-operations', () => {
   const active = shallowRef<ActiveOperation>()
-  const notifications = useNotificationsStore()
   const writeOperation = computed(() => (active.value?.kind === 'dump' ? undefined : active.value))
   const operation = computed(() => writeOperation.value?.progress)
   const activeKind = computed(() => active.value?.kind)
   const isActive = computed(() => active.value !== undefined)
   const isWriting = computed(() => writeOperation.value !== undefined)
-  const dumpAction = computed(() =>
-    active.value?.kind === 'dump' ? active.value.action : undefined,
-  )
 
-  const dumpMetadata = async (directory: string, saveAs: boolean) => {
-    active.value = { kind: 'dump', action: saveAs ? 'saveAs' : 'extract' }
+  const runExclusive = async <T>(kind: 'dump', task: () => Promise<T>): Promise<T | undefined> => {
+    if (isActive.value) {
+      return undefined
+    }
+    active.value = { kind }
     try {
-      const api = await getApi()
-      const path = await api.selectDumpOutput(directory, saveAs)
-      if (path) {
-        return await api.dumpMetadata(directory, path)
-      }
+      return await task()
     } finally {
       active.value = undefined
     }
@@ -63,10 +58,7 @@ export const useWriteOperationsStore = defineStore('write-operations', () => {
     try {
       await current.cancel(current.operationId)
     } catch (error) {
-      notifications.error(
-        t(`notifications.cancel${current.kind === 'workspace' ? 'Write' : 'Batch'}Failed`),
-        error,
-      )
+      notifications.error(current.cancelErrorTitle, error)
     }
   }
 
@@ -81,6 +73,7 @@ export const useWriteOperationsStore = defineStore('write-operations', () => {
       kind: config.kind,
       operationId,
       progress: config.initial(operationId),
+      cancelErrorTitle: config.cancelErrorTitle,
       cancel: config.cancel,
     }
     try {
@@ -112,8 +105,7 @@ export const useWriteOperationsStore = defineStore('write-operations', () => {
     activeKind,
     isActive,
     isWriting,
-    dumpAction,
-    dumpMetadata,
+    runExclusive,
     run,
     cancel,
     receiveProgress,

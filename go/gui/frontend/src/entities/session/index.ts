@@ -1,4 +1,5 @@
-export { useNotificationsStore } from './model/notifications'
+export { notifications } from './model/notifications'
 export type { ProcessNotification } from './model/notifications'
+export { revealDirectory } from './model/reveal'
+export { cloneSettings, useSettingsStore } from './model/settings'
 export { useWriteOperationsStore } from './model/write-operations'
-export { useSettingsStore } from './model/settings'

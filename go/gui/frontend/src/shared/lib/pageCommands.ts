@@ -1,31 +1,44 @@
-import { inject, type InjectionKey, onBeforeUnmount, onMounted, provide } from 'vue'
+import {
+  computed,
+  inject,
+  onBeforeUnmount,
+  onMounted,
+  provide,
+  shallowRef,
+  type ComputedRef,
+  type InjectionKey,
+} from 'vue'
 
 export interface PageCommands {
+  canDrop?: () => boolean
   openDirectory?: (directories?: string[]) => boolean | Promise<void>
   refresh?: (() => boolean) | (() => void | Promise<void>)
   focusSearch?: (() => boolean) | (() => void)
 }
 
 interface PageCommandRegistry {
+  canDrop: ComputedRef<boolean>
   register(commands: PageCommands): () => void
-  run(command: keyof PageCommands, directories?: string[]): boolean
+  run(command: 'openDirectory' | 'refresh' | 'focusSearch', directories?: string[]): boolean
 }
 
 const pageCommandRegistryKey: InjectionKey<PageCommandRegistry> = Symbol('page-command-registry')
 
 export const providePageCommandRegistry = (): PageCommandRegistry => {
-  let current: PageCommands = {}
+  const current = shallowRef<PageCommands>({})
+  const canDrop = computed(() => Boolean(current.value.canDrop?.()))
   const registry: PageCommandRegistry = {
+    canDrop,
     register(commands) {
-      current = commands
+      current.value = commands
       return () => {
-        if (current === commands) {
-          current = {}
+        if (current.value === commands) {
+          current.value = {}
         }
       }
     },
     run(command, directories) {
-      const handler = current[command]
+      const handler = current.value[command]
       if (!handler) {
         return false
       }

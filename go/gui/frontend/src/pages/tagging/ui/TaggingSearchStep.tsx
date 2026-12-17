@@ -1,9 +1,8 @@
 import { Search } from '@lucide/vue'
-import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 import RadioButton from 'primevue/radiobutton'
-import { computed, defineComponent } from 'vue'
+import { defineComponent } from 'vue'
 
 import { useSettingsStore } from '../../../entities/session'
 import { useWorkspaceStore } from '../../../features/workspace'
@@ -24,30 +23,21 @@ export const TaggingSearchStep = defineComponent({
   setup() {
     const workspace = useWorkspaceStore()
     const settings = useSettingsStore()
-    const {
-      activity,
-      summary,
-      query,
-      source,
-      candidates,
-      selectedCandidateId,
-      plan,
-      isBusy,
-      canSearch,
-      canPrepare,
-    } = storeToRefs(workspace)
-    const showCover = computed(() => showSearchCover(source.value))
 
     return () => {
-      const currentSummary = summary.value
+      const currentSummary = workspace.summary
       if (
         !currentSummary ||
         currentSummary.audioCount === 0 ||
         currentSummary.hasMetadataJson ||
-        plan.value
+        workspace.plan.current
       ) {
         return null
       }
+
+      const { search } = workspace
+      const showCover = showSearchCover(search.source)
+      const isSearching = workspace.activity === 'searching'
 
       return (
         <>
@@ -60,60 +50,58 @@ export const TaggingSearchStep = defineComponent({
               onKeydown={(event: KeyboardEvent) => {
                 if (event.key === 'Enter' && !event.isComposing) {
                   event.preventDefault()
-                  void workspace.search()
+                  void search.run()
                 }
               }}
             >
               <SourceSelect
-                modelValue={source.value}
-                {...{ 'onUpdate:modelValue': workspace.changeSource }}
+                modelValue={search.source}
+                {...{ 'onUpdate:modelValue': search.changeSource }}
                 options={settings.searchableSources}
-                disabled={isBusy.value}
+                disabled={workspace.isBusy}
               />
               <InputText
                 id="album-search"
-                v-model={query.value}
+                v-model={search.query}
                 placeholder={t('tagging.albumQueryPlaceholder')}
                 autocomplete="off"
                 fluid
-                disabled={isBusy.value}
+                disabled={workspace.isBusy}
               />
               <Button
                 label={t('common.search')}
                 type="button"
-                loading={activity.value === 'searching'}
-                disabled={!canSearch.value}
-                onClick={() => void workspace.search()}
+                loading={isSearching}
+                disabled={!search.canSearch}
+                onClick={() => void search.run()}
               >
                 {{ icon: () => <Search /> }}
               </Button>
             </div>
-            <SourceWarning source={source.value} class="mt-1.5" />
+            <SourceWarning source={search.source} class="mt-1.5" />
 
-            {activity.value === 'searching' && (
-              <TaggingSearchSkeleton showCover={showCover.value} />
-            )}
-            {activity.value !== 'searching' && (candidates.value?.length ?? 0) > 0 && (
+            {isSearching && <TaggingSearchSkeleton showCover={showCover} />}
+            {!isSearching && (search.candidates?.length ?? 0) > 0 && (
               <div class="mt-4 grid gap-0 border-t border-surface-200 dark:border-surface-700">
-                {candidates.value?.map(candidate => (
+                {search.candidates?.map(candidate => (
                   <div
                     key={candidate.id}
                     class="candidate-option"
-                    data-selected={selectedCandidateId.value === candidate.id}
-                    data-cover={showCover.value}
-                    onClick={() => workspace.selectCandidate(candidate.id)}
+                    data-selected={search.selectedCandidateId === candidate.id}
+                    data-cover={showCover}
+                    onClick={() => search.selectCandidate(candidate.id)}
                   >
                     <RadioButton
                       name="album-candidate"
                       value={candidate.id}
-                      modelValue={selectedCandidateId.value}
+                      modelValue={search.selectedCandidateId}
                       {...{
-                        'onUpdate:modelValue': (value: string) => workspace.selectCandidate(value),
+                        'onUpdate:modelValue': (value: string) => search.selectCandidate(value),
                         onClick: (event: MouseEvent) => event.stopPropagation(),
                       }}
-                      disabled={isBusy.value}
+                      disabled={workspace.isBusy}
                     />
-                    {showCover.value && (
+                    {showCover && (
                       <CandidateCover
                         url={candidate.thumbnailUrl}
                         title={candidate.title}
@@ -132,7 +120,7 @@ export const TaggingSearchStep = defineComponent({
                 ))}
               </div>
             )}
-            {activity.value !== 'searching' && candidates.value?.length === 0 && (
+            {!isSearching && search.candidates?.length === 0 && (
               <div
                 class={[
                   'mt-4 flex flex-1 flex-col items-center justify-center gap-3 border-t py-app-section-y text-center',
@@ -150,9 +138,9 @@ export const TaggingSearchStep = defineComponent({
               action: () => (
                 <Button
                   label={t('common.next')}
-                  disabled={!canPrepare.value}
-                  loading={activity.value === 'preparing'}
-                  onClick={() => void workspace.preparePlan()}
+                  disabled={!search.canPrepare}
+                  loading={workspace.activity === 'preparing'}
+                  onClick={() => void search.prepare()}
                 />
               ),
             }}

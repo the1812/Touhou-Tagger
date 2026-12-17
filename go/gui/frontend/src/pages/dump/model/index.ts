@@ -1,16 +1,15 @@
 import { defineStore } from 'pinia'
 import { computed, ref, shallowRef } from 'vue'
 
-import { useNotificationsStore, useWriteOperationsStore } from '../../../entities/session'
+import { notifications, useWriteOperationsStore } from '../../../entities/session'
 import { getApi, type DumpSummary } from '../../../shared/api'
 import { t } from '../../../shared/i18n'
 
 export const useDumpStore = defineStore('dump', () => {
   const summary = shallowRef<DumpSummary>()
   const activity = ref<'selecting' | 'scanning'>()
+  const saveAction = ref<'extract' | 'saveAs'>()
   const operations = useWriteOperationsStore()
-  const notifications = useNotificationsStore()
-  const saveAction = computed(() => operations.dumpAction)
   const canChangeDirectory = computed(() => activity.value !== 'scanning' && !operations.isWriting)
   const canExtract = computed(
     () => Boolean(summary.value?.audioCount) && !activity.value && !operations.isActive,
@@ -22,13 +21,14 @@ export const useDumpStore = defineStore('dump', () => {
     }
     activity.value = 'scanning'
     try {
-      summary.value = await (await getApi()).scanDump(directory)
+      summary.value = await getApi().scanDump(directory)
     } catch (error) {
       notifications.error(t('dump.scanFailed'), error)
     } finally {
       activity.value = undefined
     }
   }
+
   const selectDirectory = async (directories?: string[]) => {
     if (directories && directories.length !== 1) {
       return
@@ -39,7 +39,7 @@ export const useDumpStore = defineStore('dump', () => {
     activity.value = 'selecting'
     try {
       const directory =
-        directories?.[0] ?? (await (await getApi()).selectAlbumDirectory(t('dump.selectDirectory')))
+        directories?.[0] ?? (await getApi().selectAlbumDirectory(t('dump.selectDirectory')))
       activity.value = undefined
       if (directory) {
         await scan(directory)
@@ -50,22 +50,18 @@ export const useDumpStore = defineStore('dump', () => {
       activity.value = undefined
     }
   }
-  const reveal = async () => {
-    if (!summary.value) {
-      return
-    }
-    try {
-      await (await getApi()).revealDirectory(summary.value.directory)
-    } catch (error) {
-      notifications.error(t('notifications.revealDirectoryFailed'), error)
-    }
-  }
+
   const extract = async (directory: string, saveAs: boolean) => {
     if (!canExtract.value) {
       return
     }
+    saveAction.value = saveAs ? 'saveAs' : 'extract'
     try {
-      const result = await operations.dumpMetadata(directory, saveAs)
+      const result = await operations.runExclusive('dump', async () => {
+        const api = getApi()
+        const path = await api.selectDumpOutput(directory, saveAs)
+        return path ? api.dumpMetadata(directory, path) : undefined
+      })
       if (result) {
         notifications.success(
           t('dump.complete', { count: result.audioCount }),
@@ -75,6 +71,8 @@ export const useDumpStore = defineStore('dump', () => {
       }
     } catch (error) {
       notifications.error(t('dump.failed'), error)
+    } finally {
+      saveAction.value = undefined
     }
   }
 
@@ -86,7 +84,6 @@ export const useDumpStore = defineStore('dump', () => {
     canExtract,
     scan,
     selectDirectory,
-    reveal,
     extract,
   }
 })

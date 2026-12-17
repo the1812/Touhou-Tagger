@@ -34,6 +34,13 @@ export const resultTitle = (result: WriteOperationResult) => {
     : t('backend.result.writeComplete', { count: result.succeeded })
 }
 
+export const resultSeverity = (result: WriteOperationResult) => {
+  if (result.failed > 0) {
+    return 'warn' as const
+  }
+  return result.cancelled ? ('info' as const) : ('success' as const)
+}
+
 export const batchStatusInfo = (entry: BatchEntryPreview, loading: boolean) => {
   if (loading || entry.readiness === 'pending') {
     return { label: t('batch.status.loading'), severity: 'info' as const }

@@ -1,6 +1,6 @@
 import { computed, shallowRef, type Ref, type ShallowRef } from 'vue'
 
-import { useNotificationsStore } from '../../../entities/session'
+import { notifications } from '../../../entities/session'
 import { getApi, type BatchEntryPreview, type BatchPreview } from '../../../shared/api'
 import { t } from '../../../shared/i18n'
 import type { BatchActivity } from './session'
@@ -11,9 +11,10 @@ export const useBatchEntries = (state: {
   writeLocked: Readonly<Ref<boolean>>
 }) => {
   const resolving = shallowRef(new Set<string>())
-  const notifications = useNotificationsStore()
   const resolvingCount = computed(() => resolving.value.size)
-  const clear = () => (resolving.value = new Set())
+  const clear = () => {
+    resolving.value = new Set()
+  }
 
   const updateEntry = async (
     entryId: string,
@@ -67,10 +68,11 @@ export const useBatchEntries = (state: {
   const loadEntry = (entryId: string, notifyFailure = true) =>
     updateEntry(
       entryId,
-      batchId => getApi().then(api => api.loadBatchEntry(batchId, entryId)),
+      batchId => getApi().loadBatchEntry(batchId, entryId),
       t('notifications.loadAlbumFailed'),
       notifyFailure,
     )
+
   const loadEntries = async (entryIds: string[]) => {
     let nextIndex = 0
     const worker = async () => {
@@ -80,10 +82,11 @@ export const useBatchEntries = (state: {
     }
     await Promise.all(Array.from({ length: Math.min(4, entryIds.length) }, worker))
   }
+
   const resolveCandidate = (entryId: string, candidateId: string) =>
     updateEntry(
       entryId,
-      batchId => getApi().then(api => api.resolveBatchCandidate(batchId, entryId, candidateId)),
+      batchId => getApi().resolveBatchCandidate(batchId, entryId, candidateId),
       t('notifications.updateBatchCandidateFailed'),
     )
 

@@ -1,5 +1,5 @@
-import type { Capabilities, StoredSettings } from '../../../../shared/api'
-import { t } from '../../../../shared/i18n'
+import type { Capabilities, StoredSettings } from '../../../shared/api'
+import { t } from '../../../shared/i18n'
 
 export const validateSettings = (
   value: StoredSettings | undefined,

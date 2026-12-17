@@ -1,5 +1,4 @@
 import { RefreshCw } from '@lucide/vue'
-import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import { defineComponent } from 'vue'
 
@@ -16,9 +15,9 @@ export const TaggingPage = defineComponent({
   name: 'TaggingPage',
   setup() {
     const workspace = useWorkspaceStore()
-    const { activity, summary, plan, prepareError, isBusy } = storeToRefs(workspace)
 
     usePageCommands({
+      canDrop: () => workspace.canChangeDirectory,
       openDirectory: directories => {
         if (directories && directories.length !== 1) {
           return false
@@ -43,13 +42,14 @@ export const TaggingPage = defineComponent({
     })
 
     return () => {
-      const loadingAlbum = activity.value === 'opening'
+      const loadingAlbum = workspace.activity === 'opening'
+      const currentSummary = workspace.summary
 
       return (
         <div class="round-icon-buttons flex min-h-full flex-col">
-          {!summary.value ? (
+          {!currentSummary ? (
             <DirectoryPickerEmptyState
-              loading={activity.value === 'selecting' || loadingAlbum}
+              loading={workspace.activity === 'selecting' || loadingAlbum}
               disabled={!workspace.canChangeDirectory}
               onSelect={() => workspace.selectDirectory()}
             />
@@ -63,17 +63,17 @@ export const TaggingPage = defineComponent({
                 <>
                   <TaggingSearchStep />
                   <TaggingPlanStep />
-                  {summary.value.hasMetadataJson &&
-                    summary.value.audioCount > 0 &&
-                    !plan.value &&
-                    prepareError.value && (
+                  {currentSummary.hasMetadataJson &&
+                    currentSummary.audioCount > 0 &&
+                    !workspace.plan.current &&
+                    workspace.plan.prepareError && (
                       <PageActionBar
                         v-slots={{
                           action: () => (
                             <Button
                               class="min-w-28"
                               label={t('tagging.rescan')}
-                              disabled={isBusy.value}
+                              disabled={workspace.isBusy}
                               onClick={() => void workspace.scan(workspace.directory)}
                             >
                               {{ icon: () => <RefreshCw /> }}

@@ -1,5 +1,4 @@
 import { Play, RefreshCw } from '@lucide/vue'
-import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import { defineComponent } from 'vue'
 import { Translation } from 'vue-i18n'
@@ -13,17 +12,17 @@ export const TaggingPlanActionBar = defineComponent({
   name: 'TaggingPlanActionBar',
   setup() {
     const workspace = useWorkspaceStore()
-    const { plan, summary, stalePlan, isWriting, isBusy, blockingIssues, canExecute } =
-      storeToRefs(workspace)
-    const showSpinner = useDelayedBusy(() => isWriting.value)
+    const showSpinner = useDelayedBusy(() => workspace.isWriting)
+
     return () => {
-      const currentPlan = plan.value
+      const { plan } = workspace
+      const currentPlan = plan.current
       if (!currentPlan) {
         return null
       }
-      const stale = stalePlan.value
+      const { stale } = plan
       const idleAction = stale ? 'tagging.rescan' : 'common.start'
-      const cannotExecute = !stale && !canExecute.value
+      const cannotExecute = !stale && !plan.canExecute
       return (
         <PageActionBar
           v-slots={{
@@ -39,18 +38,18 @@ export const TaggingPlanActionBar = defineComponent({
                   }}
                 />
                 {currentPlan.options.saveCover &&
-                  (summary.value?.localCover.exists
+                  (workspace.summary?.localCover.exists
                     ? t('tagging.plan.overwriteCoverSuffix')
                     : t('tagging.plan.saveOriginalCoverSuffix'))}
               </>
             ),
             secondaryAction: () =>
-              !summary.value?.hasMetadataJson && (
+              !workspace.summary?.hasMetadataJson && (
                 <Button
                   label={t('common.previous')}
                   severity="secondary"
                   text
-                  disabled={isBusy.value || stale}
+                  disabled={workspace.isBusy || stale}
                   onClick={() => void workspace.backToSearch()}
                 />
               ),
@@ -59,18 +58,18 @@ export const TaggingPlanActionBar = defineComponent({
                 class="inline-flex"
                 v-tooltip={{
                   value: t('tagging.plan.blockingIssues', {
-                    count: blockingIssues.value.length,
+                    count: plan.blockingIssues.length,
                   }),
-                  disabled: stale || blockingIssues.value.length === 0,
+                  disabled: stale || plan.blockingIssues.length === 0,
                 }}
               >
                 <Button
                   class="min-w-28"
-                  label={t(isWriting.value ? 'operation.writing' : idleAction)}
+                  label={t(workspace.isWriting ? 'operation.writing' : idleAction)}
                   loading={showSpinner.value}
-                  disabled={isBusy.value || cannotExecute}
+                  disabled={workspace.isBusy || cannotExecute}
                   onClick={() =>
-                    void (stale ? workspace.scan(workspace.directory) : workspace.execute())
+                    void (stale ? workspace.scan(workspace.directory) : plan.execute())
                   }
                 >
                   {{ icon: () => (stale ? <RefreshCw /> : <Play />) }}

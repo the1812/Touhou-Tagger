@@ -1,16 +1,15 @@
 import { onBeforeUnmount, onMounted } from 'vue'
 
-import { useWriteOperationsStore, useSettingsStore } from '../../entities/session'
+import { useSettingsStore, useWriteOperationsStore } from '../../entities/session'
 import { getApi, isFixtureMode } from '../../shared/api'
 
 export const useAppRuntime = () => {
   const operations = useWriteOperationsStore()
   const settings = useSettingsStore()
-  const disposers: Array<() => void> = []
+  let disposeProgress: (() => void) | undefined
 
   onMounted(async () => {
-    const api = await getApi()
-    disposers.push(api.onProgress(operations.receiveProgress))
+    disposeProgress = getApi().onProgress(operations.receiveProgress)
     await settings.load()
     if (
       import.meta.env.DEV &&
@@ -24,5 +23,5 @@ export const useAppRuntime = () => {
     }
   })
 
-  onBeforeUnmount(() => disposers.forEach(dispose => dispose()))
+  onBeforeUnmount(() => disposeProgress?.())
 }

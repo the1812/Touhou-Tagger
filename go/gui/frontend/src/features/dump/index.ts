@@ -1,1 +1,0 @@
-export { useDumpStore } from './model'

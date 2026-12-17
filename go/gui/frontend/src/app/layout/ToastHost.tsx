@@ -3,10 +3,9 @@ import Button from 'primevue/button'
 import Toast from 'primevue/toast'
 import type { ToastMessageOptions } from 'primevue/toast'
 import { useToast } from 'primevue/usetoast'
-import { defineComponent, watch } from 'vue'
+import { defineComponent, onBeforeUnmount } from 'vue'
 
-import { type ProcessNotification, useNotificationsStore } from '../../entities/session'
-import { getApi } from '../../shared/api'
+import { notifications, revealDirectory, type ProcessNotification } from '../../entities/session'
 import { t } from '../../shared/i18n'
 
 interface ToastSlotMessage extends ToastMessageOptions {
@@ -16,15 +15,10 @@ interface ToastSlotMessage extends ToastMessageOptions {
 export const ToastHost = defineComponent({
   name: 'ToastHost',
   setup() {
-    const notifications = useNotificationsStore()
     const toast = useToast()
 
-    watch(
-      () => notifications.latest,
-      notification => {
-        if (!notification) {
-          return
-        }
+    onBeforeUnmount(
+      notifications.subscribe(notification => {
         const life =
           notification.severity === 'error' || notification.severity === 'warn' ? 7000 : 3500
         const message: ToastMessageOptions & { data: ProcessNotification } = {
@@ -37,8 +31,7 @@ export const ToastHost = defineComponent({
           data: notification,
         }
         toast.add(message)
-      },
-      { flush: 'sync' },
+      }),
     )
 
     const copyDetails = async (details: string) => {
@@ -46,14 +39,6 @@ export const ToastHost = defineComponent({
         await navigator.clipboard.writeText(details)
       } catch (error) {
         notifications.error(t('common.copyDetailsFailed'), error)
-      }
-    }
-
-    const revealDirectory = async (directory: string) => {
-      try {
-        await (await getApi()).revealDirectory(directory)
-      } catch (error) {
-        notifications.error(t('notifications.revealDirectoryFailed'), error)
       }
     }
 

@@ -1,8 +1,8 @@
 import { ExternalLink, FolderOpen } from '@lucide/vue'
-import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import { computed, defineComponent } from 'vue'
 
+import { revealDirectory } from '../../../entities/session'
 import { useBatchStore } from '../../../features/batch'
 import { t } from '../../../shared/i18n'
 import { TruncatedText, WorkspaceTitle } from '../../../shared/ui'
@@ -11,24 +11,23 @@ export const BatchDirectoryHeader = defineComponent({
   name: 'BatchDirectoryHeader',
   setup() {
     const batch = useBatchStore()
-    const { directory, selecting, canChangeDirectory } = storeToRefs(batch)
     const directoryLabel = computed(() => {
-      const parts = directory.value.split(/[\\/]/).filter(Boolean)
+      const parts = batch.directoryScan.directory.split(/[\\/]/).filter(Boolean)
       return parts[parts.length - 1] || t('batch.directoryFallback')
     })
 
     return () => {
-      const currentDirectory = directory.value
+      const scan = batch.directoryScan
       return (
         <div class="workspace-section">
           <div class="workspace-heading">
             <div class="min-w-0">
               <WorkspaceTitle>{directoryLabel.value}</WorkspaceTitle>
               <TruncatedText
-                tooltip={currentDirectory}
+                tooltip={scan.directory}
                 class={['mt-1.5 max-w-[min(760px,65vw)]', 'text-base text-muted-color']}
               >
-                {currentDirectory}
+                {scan.directory}
               </TruncatedText>
             </div>
             <div class="flex items-center gap-4.5">
@@ -38,7 +37,7 @@ export const BatchDirectoryHeader = defineComponent({
                   severity="secondary"
                   text
                   rounded
-                  onClick={() => void batch.reveal()}
+                  onClick={() => void revealDirectory(scan.directory)}
                 >
                   {{ icon: () => <ExternalLink /> }}
                 </Button>
@@ -47,9 +46,9 @@ export const BatchDirectoryHeader = defineComponent({
                 label={t('common.changeDirectory')}
                 severity="secondary"
                 outlined
-                loading={selecting.value}
-                disabled={!canChangeDirectory.value}
-                onClick={() => void batch.selectDirectory()}
+                loading={scan.selecting}
+                disabled={!scan.canChangeDirectory}
+                onClick={() => void scan.selectDirectory()}
               >
                 {{ icon: () => <FolderOpen /> }}
               </Button>
