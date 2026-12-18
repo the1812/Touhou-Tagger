@@ -85,11 +85,11 @@ export const AppShell = defineComponent({
         <div class="grid h-screen min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden">
           <div
             class={[
-              'flex min-h-app-header items-center gap-4 border-b pr-app-page-x',
+              'flex min-h-app-header items-center border-b pr-app-page-x',
               'border-surface-200 bg-app-header dark:border-surface-700 dark:bg-app-header-dark',
             ]}
           >
-            <div class="min-w-0 flex-1 self-end">
+            <div class="min-w-0 self-end">
               <Tabs
                 value={selectedTab.value}
                 class="app-top-tabs"
@@ -108,6 +108,7 @@ export const AppShell = defineComponent({
                 </TabList>
               </Tabs>
             </div>
+            <div class="app-window-drag min-w-4 flex-1 self-stretch" />
             <div class="flex shrink-0 items-center gap-1.5 -mr-[calc((var(--p-button-icon-only-width)-var(--p-icon-size))/2)]">
               <Button
                 text

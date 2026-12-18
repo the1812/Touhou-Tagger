@@ -110,7 +110,7 @@
 }
 
 @utility app-top-tabs {
-  @apply min-w-0 flex-1 bg-transparent;
+  @apply min-w-0 bg-transparent;
 
   & .p-tablist,
   & .p-tablist-content,
@@ -134,6 +134,11 @@
     @apply h-[2px] rounded-t-sm bg-primary;
     inset-block-end: 0;
   }
+}
+
+@utility app-window-drag {
+  @apply select-none;
+  --wails-draggable: drag;
 }
 
 @utility help-icon {
