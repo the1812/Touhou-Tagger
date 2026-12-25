@@ -137,7 +137,7 @@
 }
 
 @utility app-window-drag {
-  @apply select-none;
+  @apply cursor-default select-none;
   --wails-draggable: drag;
 }
 
