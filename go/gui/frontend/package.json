@@ -24,7 +24,7 @@
     "@codemirror/view": "^6.43.13",
     "@lucide/vue": "1.51.0",
     "@primeuix/themes": "2.0.3",
-    "@wailsio/runtime": "3.0.0-alpha.97",
+    "@wailsio/runtime": "3.2.0",
     "pinia": "3.0.4",
     "primevue": "4.5.5",
     "tailwind-merge": "3.6.0",

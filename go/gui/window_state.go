@@ -57,34 +57,40 @@ func loadWindowState() (windowState, error) {
 
 func newWindowStateTracker(state windowState, window *wails.WebviewWindow) *windowStateTracker {
 	tracker := &windowStateTracker{state: state}
-	window.OnWindowEvent(events.Common.WindowDidResize, func(_ *wails.WindowEvent) {
-		if window.IsMaximised() || window.IsMinimised() {
-			return
-		}
-		width, height := window.Size()
-		if width < minimumWindowWidth || height < minimumWindowHeight {
-			return
-		}
-		tracker.mu.Lock()
-		tracker.state.Width = width
-		tracker.state.Height = height
-		tracker.mu.Unlock()
-	})
+	update := func(_ *wails.WindowEvent) {
+		tracker.capture(window)
+	}
+	window.OnWindowEvent(events.Common.WindowDidResize, update)
+	window.OnWindowEvent(events.Common.WindowMaximise, update)
+	window.OnWindowEvent(events.Common.WindowUnMaximise, update)
+	window.OnWindowEvent(events.Common.WindowRestore, update)
+	window.RegisterHook(events.Common.WindowClosing, update)
 	return tracker
 }
 
+func (tracker *windowStateTracker) capture(window *wails.WebviewWindow) {
+	if window.IsMinimised() {
+		return
+	}
+	width, height := window.Size()
+	if width <= 0 || height <= 0 {
+		return
+	}
+	maximised := window.IsMaximised()
+	tracker.mu.Lock()
+	tracker.state.Maximised = maximised
+	if !maximised && width >= minimumWindowWidth && height >= minimumWindowHeight {
+		tracker.state.Width = width
+		tracker.state.Height = height
+	}
+	tracker.mu.Unlock()
+}
+
 func (tracker *windowStateTracker) save(window *wails.WebviewWindow) (resultErr error) {
+	tracker.capture(window)
 	tracker.mu.Lock()
 	state := tracker.state
 	tracker.mu.Unlock()
-	state.Maximised = window.IsMaximised()
-	if !state.Maximised && !window.IsMinimised() {
-		width, height := window.Size()
-		if width >= minimumWindowWidth && height >= minimumWindowHeight {
-			state.Width = width
-			state.Height = height
-		}
-	}
 	path, err := windowStatePath()
 	if err != nil {
 		return err
