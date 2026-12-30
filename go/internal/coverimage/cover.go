@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"image"
 	_ "image/gif"
-	_ "image/jpeg"
+	"image/jpeg"
 	_ "image/png"
 	"path/filepath"
 
@@ -21,16 +21,32 @@ type Info struct {
 	Err           error
 }
 
-func Decode(data []byte) (image.Image, error) {
-	decoded, _, err := image.Decode(bytes.NewReader(data))
-	return decoded, err
+func Decode(data []byte) (image.Image, string, error) {
+	if isJPEG(data) {
+		img, err := jpeg.Decode(bytes.NewReader(data))
+		return img, "jpeg", err
+	}
+	return image.Decode(bytes.NewReader(data))
+}
+
+// jpegn also registers a JPEG reader. Keep decoding independent of package init order.
+func isJPEG(data []byte) bool {
+	return bytes.HasPrefix(data, []byte{0xff, 0xd8})
+}
+
+func decodeConfig(data []byte) (image.Config, string, error) {
+	if isJPEG(data) {
+		config, err := jpeg.DecodeConfig(bytes.NewReader(data))
+		return config, "jpeg", err
+	}
+	return image.DecodeConfig(bytes.NewReader(data))
 }
 
 func Inspect(data []byte) Info {
 	if len(data) == 0 {
 		return Info{}
 	}
-	config, format, err := image.DecodeConfig(bytes.NewReader(data))
+	config, format, err := decodeConfig(data)
 	if err != nil {
 		err = fmt.Errorf("decode cover image: %w", err)
 	} else if config.Width < 1 || config.Height < 1 {

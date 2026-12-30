@@ -3,8 +3,6 @@ package cli
 import (
 	"bufio"
 	"context"
-	"errors"
-	"fmt"
 	"os"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/bootstrap"
@@ -12,13 +10,9 @@ import (
 )
 
 func Execute(ctx context.Context, args []string, build BuildInfo) error {
-	codec, err := imagecodec.New(ctx, imagecodec.Options{})
+	baseService, err := bootstrap.NewService(bootstrap.Options{CoverProcessor: imagecodec.New()})
 	if err != nil {
-		return fmt.Errorf("initialize WASM image pipeline: %w", err)
-	}
-	baseService, err := bootstrap.NewService(bootstrap.Options{CoverProcessor: codec})
-	if err != nil {
-		return errors.Join(err, codec.Close(context.WithoutCancel(ctx)))
+		return err
 	}
 	runner := &Runner{
 		terminal:    terminal{input: bufio.NewReader(os.Stdin), output: os.Stdout, errors: os.Stderr},
@@ -27,10 +21,8 @@ func Execute(ctx context.Context, args []string, build BuildInfo) error {
 	}
 	command, err := runner.command(ctx)
 	if err != nil {
-		return errors.Join(err, codec.Close(context.WithoutCancel(ctx)))
+		return err
 	}
 	command.SetArgs(normalizeArgs(args, command))
-	runErr := command.ExecuteContext(ctx)
-	closeErr := codec.Close(context.WithoutCancel(ctx))
-	return errors.Join(runErr, closeErr)
+	return command.ExecuteContext(ctx)
 }

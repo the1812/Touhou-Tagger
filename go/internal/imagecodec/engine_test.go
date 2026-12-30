@@ -9,7 +9,6 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
@@ -17,11 +16,7 @@ import (
 
 func TestCompressResizesAndEncodesProgressiveJPEG(t *testing.T) {
 	ctx := context.Background()
-	engine, err := New(ctx, Options{PoolSize: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { closeTestEngine(t, engine) })
+	engine := New()
 
 	input := loadExampleCover(t)
 	output, err := engine.Compress(ctx, input, domain.CoverOptions{MaxDimension: 1000})
@@ -54,22 +49,11 @@ func TestCompressResizesAndEncodesProgressiveJPEG(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sourceRGBA := toStraightRGBA(source)
-	slot := <-engine.pool
-	reference, resizeErr, broken := callCodec(
-		ctx,
-		slot.instance,
-		"resize",
-		sourceRGBA.Pix,
-		sourceRGBA.Bounds().Dx(),
-		sourceRGBA.Bounds().Dy(),
-		1000,
-		670,
-		0,
-	)
-	if err = errors.Join(resizeErr, engine.release(ctx, slot.instance, broken)); err != nil {
+	resized, err := resizeCover(ctx, toStraightRGBA(source), 1000, 670)
+	if err != nil {
 		t.Fatal(err)
 	}
+	reference := resized.Pix
 	encoded, err := jpeg.Decode(bytes.NewReader(output))
 	if err != nil {
 		t.Fatal(err)
@@ -91,133 +75,33 @@ func TestCompressResizesAndEncodesProgressiveJPEG(t *testing.T) {
 	}
 }
 
-func TestCompressReusesPipelineInstance(t *testing.T) {
-	ctx := context.Background()
-	engine, err := New(ctx, Options{PoolSize: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { closeTestEngine(t, engine) })
-
-	if engine.compiled != nil || len(engine.pool) != 0 {
-		t.Fatal("creating an engine initialized WASM before compression")
-	}
-	if err := engine.ensureInitialized(ctx); err != nil {
-		t.Fatal(err)
-	}
-	before := <-engine.pool
-	engine.pool <- before
-	input := loadExampleCover(t)
-	for _, dimension := range []int{256, 255} {
-		if _, compressErr := engine.Compress(
-			ctx,
-			input,
-			domain.CoverOptions{MaxDimension: dimension},
-		); compressErr != nil {
-			t.Fatal(compressErr)
-		}
-	}
-	after := <-engine.pool
-	engine.pool <- after
-	if before.instance != after.instance {
-		t.Fatal("successful compression replaced the reusable WASM instances")
-	}
-	if _, _, err := after.instance.CallWithContext(ctx, "resize", nil); err == nil || strings.Contains(err.Error(), "module is closed") {
-		t.Fatal("reused WASM instance is closed")
-	}
-}
-
 func TestCompressCachesIdenticalCover(t *testing.T) {
 	ctx := context.Background()
-	engine, err := New(ctx, Options{PoolSize: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { closeTestEngine(t, engine) })
-
+	engine := New()
 	input := loadExampleCover(t)
-	first, err := engine.Compress(ctx, input, domain.CoverOptions{MaxDimension: 256})
+	options := domain.CoverOptions{MaxDimension: 256}
+	first, err := engine.Compress(ctx, input, options)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := engine.ensureInitialized(ctx); err != nil {
-		t.Fatal(err)
-	}
-	broken := <-engine.pool
-	if err := broken.instance.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	engine.pool <- broken
-	second, err := engine.Compress(ctx, input, domain.CoverOptions{MaxDimension: 256})
+	cached := &engine.cache.output[0]
+	second, err := engine.Compress(ctx, input, options)
 	if err != nil {
-		t.Fatalf("cached compression used the closed WASM instance: %v", err)
+		t.Fatal(err)
 	}
-	if !bytes.Equal(first, second) {
-		t.Fatal("cached compression output differs from the initial output")
+	if cached != &engine.cache.output[0] || !bytes.Equal(first, second) {
+		t.Fatal("identical cover was not reused")
 	}
-	if _, err := engine.Compress(ctx, input, domain.CoverOptions{MaxDimension: 255}); err == nil {
+	if &first[0] == cached || &second[0] == cached {
+		t.Fatal("compression exposed cached bytes")
+	}
+	options.MaxDimension = 255
+	third, err := engine.Compress(ctx, input, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Equal(first, third) {
 		t.Fatal("different cover options unexpectedly reused the cached output")
-	}
-}
-
-func TestCloseReleasesWASMResources(t *testing.T) {
-	ctx := context.Background()
-	engine, err := New(ctx, Options{PoolSize: 2})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if err := engine.ensureInitialized(ctx); err != nil {
-		t.Fatal(err)
-	}
-	slots := []poolSlot{<-engine.pool, <-engine.pool}
-	for _, slot := range slots {
-		engine.pool <- slot
-	}
-	if err = engine.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	for _, slot := range slots {
-		if _, _, err := slot.instance.CallWithContext(ctx, "resize", nil); err == nil || !strings.Contains(err.Error(), "module is closed") {
-			t.Fatal("closing the engine left a WASM instance open")
-		}
-	}
-	if _, err = engine.Compress(ctx, loadExampleCover(t), domain.CoverOptions{MaxDimension: 256}); !errors.Is(err, ErrClosed) {
-		t.Fatalf("compression after close returned %v, want %v", err, ErrClosed)
-	}
-}
-
-func TestWASMFailureDoesNotFallBackAndReplacesInstance(t *testing.T) {
-	ctx := context.Background()
-	engine, err := New(ctx, Options{PoolSize: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { closeTestEngine(t, engine) })
-
-	if err := engine.ensureInitialized(ctx); err != nil {
-		t.Fatal(err)
-	}
-	broken := <-engine.pool
-	if err := broken.instance.Close(ctx); err != nil {
-		t.Fatal(err)
-	}
-	engine.pool <- broken
-
-	input := loadExampleCover(t)
-	output, err := engine.Compress(ctx, input, domain.CoverOptions{MaxDimension: 256})
-	if err == nil {
-		t.Fatal("compression unexpectedly succeeded with a closed image codec plugin")
-	}
-	if len(output) != 0 {
-		t.Fatal("WASM failure returned fallback image data")
-	}
-	if !strings.Contains(err.Error(), "imagecodec.wasm") {
-		t.Fatalf("WASM failure lacks codec context: %v", err)
-	}
-
-	if _, err = engine.Compress(ctx, input, domain.CoverOptions{MaxDimension: 256}); err != nil {
-		t.Fatalf("replacement WASM instance failed: %v", err)
 	}
 }
 
@@ -246,17 +130,13 @@ func TestQualityForSize(t *testing.T) {
 	if quality := qualityForSize(1_117_911); quality != 91 {
 		t.Fatalf("example cover quality = %d, want 91", quality)
 	}
-	if quality := qualityForSize(100_000_000); quality != 0 {
-		t.Fatalf("large cover quality = %d, want clamped 0", quality)
+	if quality := qualityForSize(100_000_000); quality != 1 {
+		t.Fatalf("large cover quality = %d, want clamped 1", quality)
 	}
 }
 
 func TestCompressRejectsCanceledContext(t *testing.T) {
-	engine, err := New(context.Background(), Options{PoolSize: 1})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { closeTestEngine(t, engine) })
+	engine := New()
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -276,13 +156,6 @@ func loadExampleCover(t testing.TB) []byte {
 		t.Fatal(err)
 	}
 	return data
-}
-
-func closeTestEngine(t testing.TB, engine *Engine) {
-	t.Helper()
-	if err := engine.Close(context.Background()); err != nil {
-		t.Errorf("close image codec: %v", err)
-	}
 }
 
 func isProgressiveJPEG(data []byte) bool {

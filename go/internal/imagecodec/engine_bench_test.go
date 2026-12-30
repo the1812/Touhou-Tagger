@@ -1,104 +1,43 @@
 package imagecodec
 
 import (
-	"bytes"
 	"context"
-	"image"
 	"testing"
 
+	"github.com/the1812/Touhou-Tagger/go/internal/coverimage"
 	"github.com/the1812/Touhou-Tagger/go/internal/domain"
 )
 
-func BenchmarkEngineInitialization(b *testing.B) {
-	ctx := context.Background()
+func BenchmarkResize(b *testing.B) {
+	input := loadExampleCover(b)
+	decoded, _, err := coverimage.Decode(input)
+	if err != nil {
+		b.Fatal(err)
+	}
+	img := toStraightRGBA(decoded)
 	b.ReportAllocs()
+	b.SetBytes(int64(len(img.Pix)))
 	for b.Loop() {
-		engine, err := New(ctx, Options{PoolSize: 1})
-		if err != nil {
-			b.Fatal(err)
-		}
-		if err := engine.ensureInitialized(ctx); err != nil {
-			b.Fatal(err)
-		}
-		if err = engine.Close(ctx); err != nil {
+		if _, err := resizeCover(b.Context(), img, 1000, 670); err != nil {
 			b.Fatal(err)
 		}
 	}
 }
 
-func BenchmarkResizeWASM(b *testing.B) {
-	ctx := context.Background()
+func BenchmarkJPEG(b *testing.B) {
 	input := loadExampleCover(b)
-	decoded, _, err := image.Decode(bytes.NewReader(input))
+	decoded, _, err := coverimage.Decode(input)
 	if err != nil {
 		b.Fatal(err)
 	}
-	rgba := toStraightRGBA(decoded)
-	engine, err := New(ctx, Options{PoolSize: 1})
-	if err != nil {
-		b.Fatal(err)
-	}
-	b.Cleanup(func() { closeTestEngine(b, engine) })
-	if err := engine.ensureInitialized(ctx); err != nil {
-		b.Fatal(err)
-	}
-	instance := (<-engine.pool).instance
-	b.ReportAllocs()
-	b.SetBytes(int64(len(rgba.Pix)))
-	b.ResetTimer()
-	for b.Loop() {
-		if _, err, _ = callCodec(
-			ctx,
-			instance,
-			"resize",
-			rgba.Pix,
-			rgba.Bounds().Dx(),
-			rgba.Bounds().Dy(),
-			1000,
-			670,
-			0,
-		); err != nil {
-			b.Fatal(err)
-		}
-	}
-}
-
-func BenchmarkMozJPEGWASM(b *testing.B) {
-	ctx := context.Background()
-	input := loadExampleCover(b)
-	decoded, _, err := image.Decode(bytes.NewReader(input))
-	if err != nil {
-		b.Fatal(err)
-	}
-	rgba := toStraightRGBA(decoded)
-	engine, err := New(ctx, Options{PoolSize: 1})
-	if err != nil {
-		b.Fatal(err)
-	}
-	b.Cleanup(func() { closeTestEngine(b, engine) })
-	if err := engine.ensureInitialized(ctx); err != nil {
-		b.Fatal(err)
-	}
-	instance := (<-engine.pool).instance
-	resized, err, _ := callCodec(
-		ctx,
-		instance,
-		"resize",
-		rgba.Pix,
-		rgba.Bounds().Dx(),
-		rgba.Bounds().Dy(),
-		1000,
-		670,
-		0,
-	)
+	img, err := resizeCover(b.Context(), toStraightRGBA(decoded), 1000, 670)
 	if err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
-	b.SetBytes(int64(len(resized)))
-	b.ResetTimer()
+	b.SetBytes(int64(len(img.Pix)))
 	for b.Loop() {
-		if _, err, _ = callCodec(ctx, instance, "compress", resized, 1000, 670, 1000, 670, qualityForSize(len(input))); err != nil {
+		if _, err := encodeJPEG(img, qualityForSize(len(input))); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -107,24 +46,16 @@ func BenchmarkMozJPEGWASM(b *testing.B) {
 func BenchmarkCompressReuse(b *testing.B) {
 	ctx := context.Background()
 	input := loadExampleCover(b)
-	engine, err := New(ctx, Options{PoolSize: 1})
-	if err != nil {
-		b.Fatal(err)
-	}
-	b.Cleanup(func() { closeTestEngine(b, engine) })
+	engine := New()
+	options := domain.CoverOptions{MaxDimension: 1000}
 	b.ReportAllocs()
 	b.SetBytes(int64(len(input)))
-	b.ResetTimer()
 	var output []byte
 	for b.Loop() {
-		engine.cacheMu.Lock()
 		engine.cache = coverCache{}
-		engine.cacheMu.Unlock()
-		if output, err = engine.Compress(
-			ctx,
-			input,
-			domain.CoverOptions{MaxDimension: 1000},
-		); err != nil {
+		var err error
+		output, err = engine.Compress(ctx, input, options)
+		if err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -134,20 +65,15 @@ func BenchmarkCompressReuse(b *testing.B) {
 func BenchmarkCompressCachedCover(b *testing.B) {
 	ctx := context.Background()
 	input := loadExampleCover(b)
-	engine, err := New(ctx, Options{PoolSize: 1})
-	if err != nil {
-		b.Fatal(err)
-	}
-	b.Cleanup(func() { closeTestEngine(b, engine) })
+	engine := New()
 	options := domain.CoverOptions{MaxDimension: 1000}
-	if _, err = engine.Compress(ctx, input, options); err != nil {
+	if _, err := engine.Compress(ctx, input, options); err != nil {
 		b.Fatal(err)
 	}
 	b.ReportAllocs()
 	b.SetBytes(int64(len(input)))
-	b.ResetTimer()
 	for b.Loop() {
-		if _, err = engine.Compress(ctx, input, options); err != nil {
+		if _, err := engine.Compress(ctx, input, options); err != nil {
 			b.Fatal(err)
 		}
 	}

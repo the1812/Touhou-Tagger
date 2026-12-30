@@ -38,4 +38,3 @@ Run only the checks relevant to the change.
 - Node (root) — `pnpm run check`, `pnpm run build`, `pnpm run test`.
 - Go (`go/`) — `go test ./...`, `golangci-lint run --config .golangci.yml`, `go build -trimpath -o ./bin/thtag.exe ./cmd/thtag`. For dependency changes, run the Go architecture check from `.github/workflows/ci.yml`.
 - GUI (`go/gui/`) — `go tool wails3 task build:frontend` regenerates bindings as needed and runs the frontend checks and build. For the full app, run `go tool wails3 task build` once and verify `../bin/TouhouTagger.exe`. This includes the frontend build.
-- WASM (root) — rebuild with `./go/wasm-src/build.ps1`, then run the Go CLI build and `go test ./internal/imagecodec/...` from `go/`. A matching hash alone does not verify behavior.

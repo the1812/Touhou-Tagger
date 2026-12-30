@@ -6,7 +6,6 @@ import (
 	"io/fs"
 	"log"
 	"os"
-	"time"
 
 	"github.com/the1812/Touhou-Tagger/go/gui/internal/bridge"
 	"github.com/the1812/Touhou-Tagger/go/internal/bootstrap"
@@ -28,11 +27,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("load configuration: %v", err)
 	}
-	codec, err := imagecodec.New(context.Background(), imagecodec.Options{})
-	if err != nil {
-		log.Fatalf("initialize image pipeline: %v", err)
-	}
-	baseService, err := bootstrap.NewService(bootstrap.Options{CoverProcessor: codec})
+	baseService, err := bootstrap.NewService(bootstrap.Options{CoverProcessor: imagecodec.New()})
 	if err != nil {
 		log.Fatalf("initialize metadata services: %v", err)
 	}
@@ -93,11 +88,6 @@ func main() {
 		backend.Close()
 		if err := windowState.save(window); err != nil {
 			log.Printf("save GUI state: %v", err)
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := codec.Close(ctx); err != nil {
-			log.Printf("close image pipeline: %v", err)
 		}
 	})
 
